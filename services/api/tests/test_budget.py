@@ -75,6 +75,7 @@ def _reserve_in_process(
             external_content_allowed=True,
             polza_api_key=SecretStr(SYNTHETIC_KEY),
             provider_allowlist=(PROVIDER_ID,),
+            polza_route_allowlist=("synthetic-route",),
             model_allowlist=(MODEL_ID,),
         )
         _models, _schemas, service = _require_budget_modules()
@@ -200,6 +201,7 @@ def _database(*, pool_size: int = 8) -> Iterator[BudgetDatabase]:
             external_content_allowed=True,
             polza_api_key=SecretStr(SYNTHETIC_KEY),
             provider_allowlist=(PROVIDER_ID,),
+            polza_route_allowlist=("synthetic-route",),
             model_allowlist=(MODEL_ID,),
         )
         now = datetime(2026, 10, 9, 9, 0, tzinfo=UTC)
@@ -991,13 +993,31 @@ def test_dispatch_rechecks_revocable_consent_and_forbids_provider_retry() -> Non
         _verified_ledger(db, project_id, now)
         first_request = _request(db, project_id, now)
         first = service.reserve(db.engine, first_request, db.settings, now=now)
-        service.mark_dispatching(
+        first_dispatch = service.mark_dispatching(
             db.engine,
             first.reservation_id,
             db.settings,
             authorization_valid=True,
             now=now,
         )
+        assert isinstance(first_dispatch, _schemas.DispatchGrant)
+        assert first_dispatch.state == "dispatching"
+        assert first_dispatch.reservation_id == first.reservation_id
+        assert first_dispatch.project_id == project_id
+        assert first_dispatch.actor_id == first_request.actor_id
+        assert first_dispatch.course_id == first_request.course_id
+        assert first_dispatch.provider_id == first_request.provider_id
+        assert first_dispatch.model_id == first_request.model_id
+        assert first_dispatch.price_snapshot_id == first_request.price_snapshot_id
+        assert first_dispatch.input_token_upper_bound == first_request.input_token_upper_bound
+        assert first_dispatch.max_output_tokens == first_request.max_output_tokens
+        with Session(db.engine) as session:
+            price_snapshot = session.get(models.PriceSnapshot, first_request.price_snapshot_id)
+        assert price_snapshot is not None
+        assert first_dispatch.input_rub_per_million == price_snapshot.input_rub_per_million
+        assert first_dispatch.output_rub_per_million == price_snapshot.output_rub_per_million
+        assert first_dispatch.tokenizer_id == price_snapshot.tokenizer_id
+        assert first_dispatch.verified_by == price_snapshot.verified_by
         with pytest.raises(service.BudgetDenied) as retry:
             service.mark_dispatching(
                 db.engine,

@@ -28,7 +28,7 @@ from .models import (
     UsageEntry,
     UsageReservation,
 )
-from .schemas import BudgetSnapshot, CostRequest, ReservationView
+from .schemas import BudgetSnapshot, CostRequest, DispatchGrant, ReservationView
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 MONTHLY_HARD_CAP_KOP = 100_000
@@ -224,6 +224,38 @@ def _reservation_view(value: UsageReservation) -> ReservationView:
         deadline_at=value.deadline_at,
         provider_request_id=value.provider_request_id,
         billing_period_start=value.billing_period_start,
+    )
+
+
+def _dispatch_grant(value: UsageReservation, snapshot: PriceSnapshot) -> DispatchGrant:
+    if value.state != "dispatching":
+        raise ValueError("only a persisted dispatching reservation grants provider access")
+    return DispatchGrant(
+        reservation_id=value.id,
+        project_id=value.project_id,
+        actor_id=value.actor_id,
+        course_id=value.course_id,
+        environment=value.environment,
+        purpose=value.purpose,
+        provider_id=value.provider_id,
+        model_id=value.model_id,
+        price_snapshot_id=value.price_snapshot_id,
+        input_token_upper_bound=value.input_token_upper_bound,
+        max_output_tokens=value.max_output_tokens,
+        max_reasoning_tokens=value.max_reasoning_tokens,
+        reserve_kop=value.reserve_kop,
+        consent_id=value.consent_id,
+        deadline_at=value.deadline_at,
+        state="dispatching",
+        currency=snapshot.currency,
+        input_rub_per_million=snapshot.input_rub_per_million,
+        output_rub_per_million=snapshot.output_rub_per_million,
+        reasoning_rub_per_million=snapshot.reasoning_rub_per_million,
+        reasoning_in_output=snapshot.reasoning_in_output,
+        tokenizer_id=snapshot.tokenizer_id,
+        verified_by=snapshot.verified_by,
+        verified_at=snapshot.verified_at,
+        expires_at=snapshot.expires_at,
     )
 
 
@@ -635,11 +667,11 @@ def mark_dispatching(
     *,
     authorization_valid: bool,
     now: datetime | None = None,
-) -> ReservationView:
+) -> DispatchGrant:
     """Persist dispatch intent before HTTP; rights and consent must be rechecked by the caller."""
     instant = _now(now)
 
-    def operation(session: Session) -> tuple[ReservationView | None, str | None]:
+    def operation(session: Session) -> tuple[DispatchGrant | None, str | None]:
         reservation = session.scalar(
             select(UsageReservation).where(UsageReservation.id == reservation_id).with_for_update()
         )
@@ -703,7 +735,7 @@ def mark_dispatching(
         reservation.dispatch_started_at = instant
         state.ledger_revision += 1
         state.updated_at = instant
-        return _reservation_view(reservation), None
+        return _dispatch_grant(reservation, snapshot), None
 
     result, denied = _run_project_transaction(
         engine, _reservation_project(engine, reservation_id), operation

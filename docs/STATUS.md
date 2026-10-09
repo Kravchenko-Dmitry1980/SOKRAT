@@ -1,6 +1,6 @@
 # STATUS — точка продолжения
 
-Обновлено 10.10.2026, Europe/Moscow. Стадия: **T01 PASS; T02 PASS; T03 PASS; T04 PASS; T05 PASS; T06 PASS**. T01–T06 закрыты на локальном synthetic контуре; T07 — следующая карточка.
+Обновлено 10.10.2026, Europe/Moscow. Стадия: **T01 PASS; T02 PASS; T03 PASS; T04 PASS; T05 PASS; T06 PASS; T07 PASS**. T01–T07 закрыты на локальном synthetic контуре; T08 — следующая карточка.
 
 ## Факты
 
@@ -21,9 +21,10 @@
 | T04 | PASS | 73 API tests, Ruff, OpenAPI/export, privacy and dependency audit; synthetic-only import; details in IMPLEMENTATION_PROGRESS |
 | T05 | PASS | PostgreSQL FTS, scope-before-ranking, verified locator/hash, ID-only cache with expired-row cleanup and concurrent 100-entry subject cap, synthetic Hit@5 20/20; details in IMPLEMENTATION_PROGRESS |
 | T06 | PASS | 19 BudgetGuard PostgreSQL tests; 107 full API tests; Ruff/format/privacy/OpenAPI checks; security diff review: 0 findings, 6/6 source items reviewed |
-| T07–T16 | NOT_STARTED | Выполнять после зависимостей из IMPLEMENTATION_PLAN |
+| T07 | PASS | 63 focused provider/budget/config tests; 141 full API tests; max_price from verified RUB/million snapshot; security diff review: 0 findings, 7/7 source items reviewed; provider remains NOT_VERIFIED live |
+| T08–T16 | NOT_STARTED | Выполнять после зависимостей из IMPLEMENTATION_PLAN |
 | DOCS_READY | PASS |17/17 обязательных файлов,4/4 original hashes,27 local links,40 eval cases, структурная проверка контрактов; PACKAGE_REVIEW |
-| TECH_READY | NOT_READY | По ACCEPTANCE требуется T01–T14, offline T15, restore/security/full user journeys; T01–T06 завершены, T07–T16 ещё не завершены |
+| TECH_READY | NOT_READY | По ACCEPTANCE требуется T01–T14, offline T15, restore/security/full user journeys; T01–T07 завершены, T08–T16 ещё не завершены |
 | CONTENT_READY | BLOCKED_EXTERNAL | Нет книги/проверенных уроков/авторского утверждения |
 | PILOT_READY | BLOCKED_EXTERNAL | Provider, content, hosting, live E2E не подтверждены |
 | PILOT_VALIDATED | NOT_STARTED | Реальные участники/результаты отсутствуют |
@@ -51,4 +52,4 @@
 
 ## Точная следующая операция
 
-T06 PASS: `services/api/tests/test_budget.py` — 19 passed; полный API suite — 107 passed; Ruff check/format, OpenAPI (54 paths), privacy scan (124 paths) и security diff review PASS. Codex Security scan `3a5c4b2a-618e-42b8-aec3-1b5631e70c63` завершён: 6/6 source items, 0 findings; live provider qualification оставлена открытым вопросом. Следующая карточка — T07 по `docs/IMPLEMENTATION_PLAN.md`: fake transport и честные отказные состояния; exact red-команда после создания теста: `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_provider.py -q`. Реальных provider calls и внешней передачи контента не было. B01–B08 остаются внешними условиями; synthetic fixtures не означают content/pilot readiness.
+T07 PASS: focused provider/budget/config suite — 63 passed; полный API suite — 141 passed, 42 existing Alembic warnings; Ruff/format, OpenAPI (54 paths), privacy (129 paths), offline lock check и security diff review PASS. Codex Security scan `d81335d1-8a6f-44b5-9e0e-fc4ee5c8311d`: 7/7 changed source items reviewed, 0 findings. Следующая карточка — T08 по `docs/IMPLEMENTATION_PLAN.md`: сначала red backend regression для durable submit/poll/citations; после добавления теста запустить `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_dialogue.py -q`. Никаких реальных provider calls или внешней передачи контента не было; B01–B08 остаются внешними условиями, synthetic fixtures не означают content/pilot readiness.

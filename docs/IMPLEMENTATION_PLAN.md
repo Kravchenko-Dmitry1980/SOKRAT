@@ -127,9 +127,9 @@ DoD каждой карточки = её наблюдаемый результа
 
 **Interfaces:** GenerationRequest/Result, VerifiedUsage, disabled/deterministic/polza; price/capability snapshot; HTTP client default retries0, timeout60s.
 
-**Test:** fake HTTP transport asserts Bearer redaction/model+provider allowlist/only/fallback=false/max output; invalid JSON→unavailable without paid repair; usage missing→unknown; 429/timeout after dispatch no retry; full book/user identifiers absent payload; disabled makes zero network calls; arbitrary provider URL rejected.
+**Test:** fake HTTP transport asserts Bearer handling/model+gateway+route allowlists/only/fallback=false/max output and `max_price` equal to the grant's exact RUB-per-million rates; grant and capability must match the exact price snapshot; unqualified reasoning fails before network; invalid JSON→unavailable without paid repair; missing/duplicate/conflicting usage→unknown; 429/timeout after dispatch no retry; full book/user identifiers absent payload; disabled and paid-off modes make zero network calls; arbitrary provider URL rejected.
 
-**Steps:** [ ] fake transport red tests; [ ] adapter/config validation; [ ] schema/routing contract; [ ] fill external gates as NOT_VERIFIED, no live request automatically.
+**Steps:** [x] fake transport red tests; [x] adapter/config validation; [x] schema/routing contract; [x] fill external gates as NOT_VERIFIED, no live request automatically.
 
 **Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_provider.py -q`.
 

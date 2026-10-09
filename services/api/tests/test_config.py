@@ -93,7 +93,7 @@ def test_enabled_paid_provider_requires_credential_and_allowlists() -> None:
         Settings(_env_file=None, ai_provider="polza", paid_ai_enabled=True)
 
 
-def test_explicit_paid_configuration_requires_both_allowlists() -> None:
+def test_explicit_paid_configuration_requires_all_allowlists() -> None:
     settings = Settings(
         _env_file=None,
         ai_provider="polza",
@@ -101,10 +101,24 @@ def test_explicit_paid_configuration_requires_both_allowlists() -> None:
         polza_api_key="configured-local-key",
         model_allowlist="model-a, model-b,model-a",
         provider_allowlist="vendor-x",
+        polza_route_allowlist="OpenAI",
     )
 
     assert settings.model_allowlist == ("model-a", "model-b")
     assert settings.provider_allowlist == ("vendor-x",)
+    assert settings.polza_route_allowlist == ("OpenAI",)
+
+
+def test_paid_configuration_rejects_missing_exact_polza_route_allowlist() -> None:
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            ai_provider="polza",
+            paid_ai_enabled=True,
+            polza_api_key="synthetic-only-test-credential",
+            model_allowlist=("model-a",),
+            provider_allowlist=("polza",),
+        )
 
 
 def test_secret_values_are_not_rendered_in_settings_repr() -> None:

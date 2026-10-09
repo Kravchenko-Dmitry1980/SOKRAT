@@ -5,7 +5,7 @@ Goal: последовательно реализовать все незави�
 ## Preflight
 
 - Исходные четыре файла (`oblogka.png`, `prompts/00_START_HERE.md`, `prompts/01_ASTRA6_MASTER_PROMPT.md`, `prompts/02_LUNA6_EXECUTION_PROMPT.md`) сохранены; повторная SHA256 сверка после T02 совпала с `docs/PACKAGE_REVIEW.md` (4/4 PASS).
-- Git branch `codex/sokrat-m0-m1`; commits: documentation baseline `ebeb203`, T01 `8ad47f2`, evidence checkpoint `874a436`, T02 `4619611`, T03 `b877651`, T04 `9a0e48e`, T05 `4e817b7`. Все локальные; push отсутствует и запрещён. Git settings не менялись.
+- Git branch `codex/sokrat-m0-m1`; commits: documentation baseline `ebeb203`, T01 `8ad47f2`, evidence checkpoint `874a436`, T02 `4619611`, T03 `b877651`, T04 `9a0e48e`, T05 `4e817b7`, T06 `08200ea`. Все локальные; push отсутствует и запрещён. Git settings не менялись.
 - `.env` создаётся Bootstrap только если отсутствует, never printed/replaced; `.private/`, `.cache/`, browser output, media, prompts и generated reports исключены. Проверять exact staged paths до каждого commit.
 - Нет доступных разрешённых book/content inputs, reviewer-approved lessons, dedicated provider config/consent, permanent HTTPS/hosting, или participant retention decisions. Synthetic-only; paid/external content off; без внешних calls.
 - PostgreSQL service/volume принадлежат только Compose project `sokrat-local`; контейнерный image закреплён digest. Последняя проверка оставила container остановленным (`exited`) и сохранила `sokrat-local_pgdata`; listeners и SOKRAT API/Web process count = 0.
@@ -140,7 +140,24 @@ Four focused new regressions covered fixed budget scope, eval-purpose binding, e
 
 The focused regressions cover four new behaviors; the project-scope, eval-purpose and snapshot-recovery cases reproduced missing checks before their fixes. The row-level reconciliation test initially had a test-fixture helper typo, corrected before its passing run. The independent-process regression uses only the synthetic provider/key fixture and project-local PostgreSQL. Live provider qualification, account cap/price/usage semantics and permission for external content remain BLOCKED_EXTERNAL under B05/B06; mock and synthetic checks are not live-provider evidence. No push or public action occurred.
 
-### T07–T16
+### T07 — PASS
+
+Added the shared provider contract, disabled and deterministic synthetic implementations, and one-shot Polza Chat Completions adapter. `mark_dispatching` now returns a frozen `DispatchGrant` built only after BudgetGuard persists the state transition and rechecks authorization, consent, ledger verification, admin-verified price snapshot, and allowlists. The adapter checks the grant against a current capability snapshot before network access, uses the fixed HTTPS Polza endpoint with redirects/retries disabled and a 60-second timeout, sends only one allowlisted route with `allow_fallbacks=false`, and passes `max_price.prompt/completion` using the exact grant rates in RUB per million tokens documented by Polza. It serializes price/usage with exact `Decimal`; errors after possible dispatch become `usage_unknown`, no automatic retry occurs, and malformed output is unavailable without a repair call. IDs and full-book fields are excluded from the provider payload. Live generation remains disabled unless separately configured and qualified.
+
+| Check | Result |
+|---|---|
+| `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_provider.py services/api/tests/test_budget.py services/api/tests/test_config.py -q --tb=short` | exit0; **63 passed**, 19 existing Alembic `path_separator` warnings |
+| `& .\.venv\Scripts\python.exe -m pytest services/api/tests -q --tb=short` | exit0; **141 passed**, 42 existing Alembic `path_separator` warnings |
+| `& .\.venv\Scripts\ruff.exe check services/api` and `ruff format --check services/api` | exit0; all checks passed; **64 files already formatted** |
+| `uv lock --check --offline` from `services/api` | exit0; **81 packages** resolved |
+| HTTPX package metadata | `httpx 0.28.1`, BSD-3-Clause; already pinned in the project lock and moved from dev to runtime dependency |
+| `pwsh -NoProfile -File scripts/Export-OpenApi.ps1 -Check` | exit0; OpenAPI 3.1 valid, **54 paths**; generated TypeScript schema matches |
+| `pwsh -NoProfile -File scripts/Check-Privacy.ps1` | exit0; **129 paths** passed |
+| Codex Security diff scan `d81335d1-8a6f-44b5-9e0e-fc4ee5c8311d` | complete; **7/7 changed source items** reviewed; **0 findings** |
+
+The provider tests use synthetic keys and `httpx.MockTransport`; no provider endpoint was contacted. The Codex Security report warns that the working tree changed while the scan ran; the only post-snapshot edit was the documentation-only T07 test-description update in `docs/IMPLEMENTATION_PLAN.md`, while all seven scanned source files remained unchanged. Provider account price enforcement, billing/usage semantics, retention, content rights, and external-processing permission remain BLOCKED_EXTERNAL under B05/B06. No push or public action occurred.
+
+### T08–T16
 
 NOT_STARTED. Follow dependencies and DoD in docs/IMPLEMENTATION_PLAN.md; after each card update this ledger, docs/STATUS.md, and docs/HANDOFF_LUNA.md before continuing.
 

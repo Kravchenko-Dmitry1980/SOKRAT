@@ -1,6 +1,6 @@
-# ADR — решения 09.10.2026
+# ADR — решения 09–10.10.2026
 
-Базовые решения ниже приняты 09.10.2026. T01 и T02 реализованы и проверены на этой рабочей станции; бизнес-карточки T03–T16 ещё не проверены. Внешние разрешения этим документом не выдаются.
+Базовые решения ниже приняты 09.10.2026. По состоянию на 10.10.2026 карточки T01–T07 реализованы и проверены на локальном synthetic контуре. Внешние разрешения этим документом не выдаются.
 
 | ID | Решение и причина | Альтернатива / последствия |
 |---|---|---|
@@ -22,6 +22,7 @@
 | ADR-16 | Для non-paid импорт-job — до 3 повторов после начального исполнения с задержками 5/20/60 секунд; paid jobs не наследуют эту политику | Буквальная формулировка карточки «3 retries» согласована с тремя задержками в Architecture; максимум4 исполнения и 300s timeout каждое увеличивают worst-case CPU время, поэтому concurrency импорта остаётся1. |
 | ADR-17 | Upload без URL, с generated storage key и ровно одной текущей author/admin org; PDF для книги обязан совпасть по SHA-256 с draft edition, DOCX/TXT хранятся как unpaged draft sources без выдуманного `page_count`; parser запускается отдельным subprocess с hard timeout300s | DTO upload не содержит org selector; неоднозначная membership возвращает409. Повтор источника сохраняет hash/parser_version, публикация остаётся `draft`; текстовый source требует авторской проверки/mapping. Локальный advisory lock ограничивает CPU import concurrency до1. |
 | ADR-18 (10.10.2026) | BudgetGuard закрепляет один серверный `BUDGET_PROJECT_ID`; одна global paid-slot lock/ledger на процессный пул, sorted period row locks, recovery expired dispatch on snapshot, row-level `UsageReservation` ↔ `UsageEntry` reconciliation | Не принимать проектную область бюджета из API: иначе caller может дробить лимит. PostgreSQL session advisory lock снимает process-local coordination, а immutable row comparison обнаруживает ошибки, которые прячут совпадающие агрегаты. Live eval может только использовать `environment=eval` вместе с `purpose=live_evaluation`. |
+| ADR-19 (10.10.2026) | Provider получает `DispatchGrant`, выданный только после сохранения `dispatching`; grant несёт точные поля reservation и admin-verified `PriceSnapshot`. Общие price fields capability snapshot должны совпасть с grant; downstream Polza route ограничен отдельным `SOKRAT_POLZA_ROUTE_ALLOWLIST`. В `provider.max_price.prompt/completion` передаются ставки из grant в RUB за миллион токенов согласно текущей официальной документации. Endpoint фиксирован, redirects/retries выключены, timeout60s; ошибки после попытки отправки сохраняют usage как unknown. | Не вызывать provider напрямую из route/worker без BudgetGuard. Одного gateway allowlist `polza` недостаточно для выбора downstream model provider. Снимок цены и параметр `max_price` не подтверждают тариф аккаунта, фактическое enforcement выбранного route, tokenizer, reasoning или право экспорта; эти gates остаются внешними. |
 
 Результат T01: `Bootstrap.ps1 -Mode Synthetic`, миграция пустой PostgreSQL и20 API tests PASS; OpenAPI3.1 валиден,54 пути; Next build/typecheck/Vitest/Playwright проходят. Это подтверждает локальный каркас, не бизнес-сценарии, содержимое книги или pilot readiness.
 

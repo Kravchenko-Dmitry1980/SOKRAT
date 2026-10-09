@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     session_secret: SecretStr | None = Field(default=None, repr=False)
     token_pepper: SecretStr | None = Field(default=None, repr=False)
 
-    ai_provider: Literal["disabled", "polza"] = "disabled"
+    ai_provider: Literal["disabled", "deterministic", "polza"] = "disabled"
     paid_ai_enabled: bool = False
     external_content_allowed: bool = False
     polza_base_url: AnyHttpUrl = Field(
@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     )
     model_allowlist: Annotated[tuple[str, ...], NoDecode] = ()
     provider_allowlist: Annotated[tuple[str, ...], NoDecode] = ()
+    polza_route_allowlist: Annotated[tuple[str, ...], NoDecode] = ()
 
     monthly_cap_rub: Decimal = Field(default=Decimal("1000"), gt=Decimal("0"), le=Decimal("1000"))
     warning_rub: Decimal = Field(default=Decimal("800"), gt=Decimal("0"), le=Decimal("800"))
@@ -86,7 +87,12 @@ class Settings(BaseSettings):
     voice_enabled: bool = False
     telemetry_enabled: bool = False
 
-    @field_validator("model_allowlist", "provider_allowlist", mode="before")
+    @field_validator(
+        "model_allowlist",
+        "provider_allowlist",
+        "polza_route_allowlist",
+        mode="before",
+    )
     @classmethod
     def parse_allowlists(cls, value: Any) -> tuple[str, ...]:
         return _csv_tuple(value)
@@ -113,8 +119,20 @@ class Settings(BaseSettings):
         if self.ai_provider == "disabled" and self.paid_ai_enabled:
             raise ValueError("paid AI cannot be enabled while the provider is disabled")
 
+        if self.ai_provider == "deterministic" and (self.app_env != "test" or self.paid_ai_enabled):
+            raise ValueError("deterministic generation is allowed only in non-paid test mode")
+
         if self.ai_provider == "polza":
-            if self.polza_base_url.scheme != "https" or self.polza_base_url.host != "polza.ai":
+            if (
+                self.polza_base_url.scheme != "https"
+                or self.polza_base_url.host != "polza.ai"
+                or self.polza_base_url.port not in (None, 443)
+                or self.polza_base_url.path.rstrip("/") != "/api/v1"
+                or self.polza_base_url.query is not None
+                or self.polza_base_url.fragment is not None
+                or self.polza_base_url.username is not None
+                or self.polza_base_url.password is not None
+            ):
                 raise ValueError("Polza base URL must use the fixed HTTPS Polza origin")
 
         if self.paid_ai_enabled:
@@ -122,9 +140,12 @@ class Settings(BaseSettings):
                 raise ValueError("paid AI requires an explicitly supported provider")
             if not self.polza_api_key or not self.polza_api_key.get_secret_value().strip():
                 raise ValueError("paid AI requires a configured provider credential")
-            if not self.model_allowlist or not self.provider_allowlist:
-                raise ValueError("paid AI requires non-empty model and provider allowlists")
-
+            if (
+                not self.model_allowlist
+                or not self.provider_allowlist
+                or not self.polza_route_allowlist
+            ):
+                raise ValueError("paid AI requires model, gateway, and Polza route allowlists")
         if self.app_env == "production":
             if not self.database_url or not self.database_url.get_secret_value().strip():
                 raise ValueError("production requires a database URL")
