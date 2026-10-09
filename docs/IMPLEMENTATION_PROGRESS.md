@@ -80,9 +80,26 @@ The 20-request/two-subject activation race yielded exactly one owner; the losing
 
 The first full API run exposed a test-harness IP collision: coarse rate-limit tests and unrelated tests could randomly share a synthetic `/24` client address. A deterministic regression was observed RED (`429` instead of `200`) with a forced collision, then GREEN after identity test clients received unique reserved fixture addresses; the full suite then passed. This changed no production auth behavior. Screenshots are synthetic and remain under ignored `.private/ui-review/t03/`. No real content/key was read, no provider or external request was made, and no push occurred. The exact 27-file staged set passed `git diff --cached --check`, `scripts/Check-Privacy.ps1`, known credential-format scan, and path review; local implementation commit `b877651` completed.
 
-### T04 — IN_PROGRESS
+### T04 — PASS
 
-Next action: read the import/version/quality contracts and existing content model/storage code, then write PostgreSQL-backed RED tests for idempotent import key/hash/parser handling, resumable leased jobs with fencing, PDF physical-vs-printed locator fields, quality thresholds that leave poor extraction in draft, and bounded DOCX/TXT/PDF validation. Use only synthetic input fixtures; real-book quality evidence is `BLOCKED_EXTERNAL` under B01. Migration filename is `20261009_0004_imports.py`, next in the verified revision chain. Do not publish or run OCR/paid tooling.
+Ruling: Import DTO uses `{asset_id, resource_kind, resource_id}` and the required `Idempotency-Key` header; for T04 `resource_kind=book` targets an existing unpublished BookEdition. The general idempotency contract and card service signature supersede the generic T01 body-key DTO mismatch. Cost if wrong: a future product flow that creates an edition during upload needs a new contract before release; current author workflow must prepare the draft edition first. Ruling: non-paid imports allow at most 3 retries after the first execution at 5/20/60 seconds (max 4 executions); this follows the card's explicit retry count and architecture's listed delays. Cost if wrong: one extra parser attempt can consume CPU, bounded by single import concurrency and 300-second per-attempt timeout.
+
+T04 added author-scoped private upload/import endpoints, generated storage keys, 100/50/10 MiB per-format limits and a 101 MiB request-body cap; multipart spool rollover is directed into the configured private storage root. PDF, DOCX and UTF-8 TXT parsing is local and bounded; PDF active content/encryption, unsafe DOCX paths/external relationships/active parts, invalid text, unsupported MIME and over-limit bodies fail closed. The parser reports up to 5 sampled segments/counts/locators without retaining sample text in the quality report. OCR is not performed. Jobs use PostgreSQL leases, heartbeats, fencing and a global one-worker advisory lock; non-paid retry delays are 5/20/60 seconds with a maximum of 4 executions. Draft sources/fragments/publication records are not automatically published.
+
+| Check | Result |
+|---|---|
+| `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_import.py services/api/tests/test_jobs.py -q` | exit0; **17 passed**; included in final API regression |
+| `& .\.venv\Scripts\python.exe -m pytest services/api/tests -q` | exit0; **73 passed, 8 Alembic deprecation warnings** |
+| `& .\.venv\Scripts\python.exe -m ruff check services/api` | exit0; all checks passed |
+| `pwsh -NoProfile -File scripts/Export-OpenApi.ps1 -Check` | exit0; OpenAPI3.1 valid,54 paths; generated TypeScript schema matches |
+| `npm run typecheck --workspace @sokrat/web` | exit0; tsc --noEmit |
+| `pwsh -NoProfile -File scripts/Check-Privacy.ps1` | exit0;110 paths passed |
+| `& .\.venv\Scripts\python.exe -m pip_audit --progress-spinner off` | exit0; no known dependency vulnerabilities; local sokrat-api is skipped because it is not on PyPI |
+| `& .\.venv\Scripts\pip-licenses.exe --format markdown --packages python-multipart` | exit0; python-multipart 0.0.32, Apache-2.0 |
+
+The full API suite uses synthetic-only content and isolated PostgreSQL schemas. It included concurrent idempotency, lease reclaim/fencing, retry cap, private spool rollover, upload limits, fake MIME/path rejection, PDF locator distinction, DOCX traversal/expansion protections, no fabricated OCR, and parser timeout. No real book, key or content was read; no paid/provider call or external content transfer occurred. `git diff --check` passed. No commit or push was made. Alembic emitted only the existing path_separator deprecation warning. Real-book extraction/quality review remains BLOCKED_EXTERNAL under B01.
+
+Migration `20261009_0004_imports.py` follows the verified `20261009_0003_access_content` revision. The prior future-card names collided with the migration ID assigned to T04; IMPLEMENTATION_PLAN.md now assigns sequential 20261009_0005 through 20261009_0011 revisions to later schema cards.
 
 ### T05–T16
 

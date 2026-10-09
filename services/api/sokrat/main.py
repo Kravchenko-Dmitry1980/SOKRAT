@@ -15,8 +15,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from .config import Settings
 from .modules.access.router import router as access_router
 from .modules.content.router import router as content_router
+from .modules.content.upload_limits import UploadBodyLimitMiddleware
 from .modules.identity.router import router as identity_router
 from .modules.identity.service import IdentityConfigurationError, expected_csrf
+from .modules.operations.router import router as operations_router
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 CONTRACT_PATH = PROJECT_ROOT / "contracts" / "openapi.yaml"
@@ -75,14 +77,17 @@ def create_app(
     application.include_router(identity_router)
     application.include_router(access_router)
     application.include_router(content_router)
+    application.include_router(operations_router)
 
     @application.exception_handler(StarletteHTTPException)
     async def handle_http_error(request: Request, error: StarletteHTTPException) -> JSONResponse:
         codes = {
             400: "CODE_INVALID",
+            413: "PAYLOAD_TOO_LARGE",
             401: "AUTH_REQUIRED",
             403: "ACCESS_DENIED",
             404: "NOT_FOUND",
+            415: "UNSUPPORTED_MEDIA_TYPE",
             409: "VERSION_CONFLICT",
             422: "VALIDATION_ERROR",
             429: "RATE_LIMITED",
@@ -159,6 +164,8 @@ def create_app(
         response = await call_next(request)
         response.headers["X-Request-ID"] = str(request_id)
         return response
+
+    application.add_middleware(UploadBodyLimitMiddleware)
 
     def contract_openapi() -> dict:
         if application.openapi_schema is None:

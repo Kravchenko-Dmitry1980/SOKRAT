@@ -22,8 +22,8 @@ M0_LOCAL может быть готов раньше M1. M0_RELEASE дополн
 | A02 | No entitlement → no PDF/HEAD/Range/download/media/transcript/search/citation/cache | T03,T05,T09,T14 matrix |
 | A03 | Два автора/курса/редакции изолированы, video_bundle не получает книгу | T03,T05,T08,T12 |
 | A04 | Activation гонка даёт ровно одного владельца; replay идемпотентен | T03 real PostgreSQL concurrent test |
-| A05 | Импорт без дублей, lease resume/fencing, originals immutable | T04 crash test |
-| A06 | Физическая/печатная страница и media locator корректны | T04,T05,T09 |
+| A05 | Импорт без дублей, lease resume/fencing, originals immutable | T04: same-key/no-duplicate and stale-worker fencing tests; retry cap; 17 import/job tests and 73 full API tests PASS. Real-source integrity remains BLOCKED_EXTERNAL until B01. |
+| A06 | Физическая/печатная страница и media locator корректны | T04: synthetic PDF physical index vs printed label and DOCX/TXT paragraph locators PASS; search/source navigation remains T05/T09. |
 | A07 | Редакция/публикация инвалидирует кэш, история фиксирует старую версию | T05,T08,T12 |
 | A08 | Цитаты принадлежат разрешённому retrieval packet, quote/hash/version валидны | T08 tamper tests; T15 citation metric |
 | A09 | Prompt injection не меняет права/tool policy; пациента не консультирует | T08,T15 refusal cases + human review |
@@ -32,7 +32,7 @@ M0_LOCAL может быть готов раньше M1. M0_RELEASE дополн
 | A12 | Попытка сохраняется до эталона; ни API, ни bundle не раскрывает ответ | T10,T14 |
 | A13 | Автор утверждает exact revision; LLM не утверждает; local teacher queue | T12 audit/workflow |
 | A14 | Server state persists; two-tab conflict handled, no fake saved badge | T11 restart/E2E |
-| A15 | Upload/path/SSRF/XSS/type/size/security headers verified | T04,T09,T14 |
+| A15 | Upload/path/SSRF/XSS/type/size/security headers verified | T04: synthetic private upload, private multipart spool, path/MIME/type/size/parser checks PASS; media upload, XSS and complete security-header matrix remain T09/T14. |
 | A16 | Build/types/lint/tests/secret scan/dependency audit реально запущены | T14 command logs with exit codes, limitations |
 | A17 | Backup DB+files restored в отдельный контур с hashes | T14 restore report |
 | A18 | QR SVG/PNG independently decoded exact URL, transition, physical sample | T13 automated + human print record |

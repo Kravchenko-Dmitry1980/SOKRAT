@@ -2334,6 +2334,8 @@
       "post": {
         "operationId": "uploadAuthorAsset",
         "summary": "Upload a local file without URL fetching",
+        "description": "Accepts PDF (100 MiB), DOCX (50 MiB), or UTF-8 TXT (10 MiB). Total multipart body is limited to 101 MiB and is stored only under a generated private object key.",
+        "x-max-request-bytes": 105906176,
         "tags": [
           "author"
         ],
@@ -2364,6 +2366,12 @@
           "409": {
             "$ref": "#/components/responses/Error"
           },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
           "422": {
             "$ref": "#/components/responses/Error"
           },
@@ -2387,6 +2395,7 @@
           }
         ],
         "requestBody": {
+          "description": "Generated private storage only; client path and multipart filename are never used.",
           "required": true,
           "content": {
             "multipart/form-data": {
@@ -2451,6 +2460,15 @@
               "type": "string",
               "minLength": 16,
               "maxLength": 256
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -5203,7 +5221,7 @@
               "captions"
             ]
           },
-          "idempotency_key": {
+          "resource_id": {
             "type": "string",
             "format": "uuid"
           }
@@ -5211,7 +5229,7 @@
         "required": [
           "asset_id",
           "resource_kind",
-          "idempotency_key"
+          "resource_id"
         ]
       },
       "CourseDraftInput": {

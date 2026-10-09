@@ -6,10 +6,20 @@ from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+)
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session as DatabaseSession
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartException
 
 from ...config import PROJECT_ROOT, Settings
 from ..access.service import (
@@ -24,11 +34,172 @@ from ..identity.service import (
     IdentityConfigurationError,
     load_session_subject,
 )
-from .models import Book, BookEdition, Chapter, Course, SourceFragment
-from .schemas import BookLanding, ChapterView, DialogueCoverage, EditionManifest, FragmentView
+from ..operations.jobs import IdempotencyConflict
+from ..operations.models import OperationJob
+from ..operations.schemas import JobView
+from .importer import ImportFileError
+from .models import Book, BookEdition, Chapter, ContentAsset, Course, SourceFragment
+from .schemas import (
+    AssetView,
+    BookLanding,
+    ChapterView,
+    DialogueCoverage,
+    EditionManifest,
+    FragmentView,
+    ImportInput,
+)
+from .service import (
+    AuthorAccessDenied,
+    AuthorOrganizationAmbiguous,
+    ImportTargetConflict,
+    ImportTargetNotFound,
+    author_organization,
+    create_import_job,
+)
 from .storage import InvalidByteRange, PrivateObjectMissing, PrivateObjectStorage, select_range
+from .uploads import parse_private_upload_form, store_upload
 
 router = APIRouter(prefix="/api/v1")
+
+
+def _job_view(job: OperationJob) -> JobView:
+    return JobView(
+        id=job.id,
+        state=job.state,
+        stage=job.stage,
+        result_id=job.result_id,
+        error_code=job.error_code,
+    )
+
+
+@router.post("/author/assets", response_model=AssetView, status_code=201, tags=["author"])
+async def upload_author_asset(
+    request: Request,
+    subject: Annotated[Subject, Depends(get_subject)],
+    db: Annotated[DatabaseSession, Depends(get_db)],
+) -> AssetView:
+    try:
+        org_id = author_organization(db, subject)
+    except AuthorAccessDenied as error:
+        status = 409 if isinstance(error, AuthorOrganizationAmbiguous) else 403
+        raise HTTPException(
+            status_code=status, detail="Нет однозначной авторской организации."
+        ) from error
+
+    object_path: Path | None = None
+    form = None
+    try:
+        form = await parse_private_upload_form(request, _storage_root(request.app.state.settings))
+        if set(form.keys()) != {"file", "display_name", "media_type"}:
+            raise ImportFileError("invalid_upload_form", "Форма загрузки содержит неверные поля.")
+        file_values = form.getlist("file")
+        name_values = form.getlist("display_name")
+        media_values = form.getlist("media_type")
+        if (
+            len(file_values) != 1
+            or not isinstance(file_values[0], UploadFile)
+            or len(name_values) != 1
+            or not isinstance(name_values[0], str)
+            or len(media_values) != 1
+            or not isinstance(media_values[0], str)
+        ):
+            raise ImportFileError("invalid_upload_form", "Укажите один файл и его тип.")
+        file = file_values[0]
+        display_name = name_values[0]
+        media_type = media_values[0]
+        storage_key, size_bytes, sha256, object_path, _extension = await store_upload(
+            file,
+            root=_storage_root(request.app.state.settings),
+            display_name=display_name,
+            declared_media_type=media_type,
+        )
+        asset = ContentAsset(
+            org_id=org_id,
+            uploaded_by=subject.id,
+            display_name=display_name.strip(),
+            media_type=media_type.strip().casefold(),
+            size_bytes=size_bytes,
+            sha256=sha256,
+            storage_key=storage_key,
+            state="ready",
+        )
+        db.add(asset)
+        db.commit()
+        db.refresh(asset)
+    except MultiPartException as error:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Multipart upload повреждён.") from error
+    except ImportFileError as error:
+        db.rollback()
+        if object_path is not None:
+            object_path.unlink(missing_ok=True)
+        code_status = {
+            "file_too_large": 413,
+            "media_type_mismatch": 415,
+            "file_type_mismatch": 415,
+            "unsupported_file_type": 415,
+            "unsupported_upload_media_type": 415,
+        }
+        raise HTTPException(
+            status_code=code_status.get(error.code, 422), detail=str(error)
+        ) from error
+    except SQLAlchemyError as error:
+        db.rollback()
+        if object_path is not None:
+            object_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=503, detail="Хранилище материалов недоступно.") from error
+    finally:
+        if form is not None:
+            await form.close()
+
+    return AssetView(
+        id=asset.id,
+        display_name=asset.display_name,
+        media_type=asset.media_type,
+        size_bytes=asset.size_bytes,
+        state=asset.state,
+    )
+
+
+@router.post("/author/imports", response_model=JobView, status_code=202, tags=["author"])
+def start_author_import(
+    payload: ImportInput,
+    subject: Annotated[Subject, Depends(get_subject)],
+    db: Annotated[DatabaseSession, Depends(get_db)],
+    idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> JobView:
+    try:
+        job = create_import_job(
+            db,
+            subject,
+            asset_id=payload.asset_id,
+            resource_kind=payload.resource_kind,
+            resource_id=payload.resource_id,
+            idempotency_key=idempotency_key,
+        )
+        db.commit()
+        db.refresh(job)
+    except AuthorAccessDenied as error:
+        db.rollback()
+        status = 409 if isinstance(error, AuthorOrganizationAmbiguous) else 403
+        raise HTTPException(
+            status_code=status, detail="Нет однозначной авторской организации."
+        ) from error
+    except ImportTargetNotFound as error:
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Материал не найден.") from error
+    except ImportTargetConflict as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=409, detail="Опубликованную редакцию нельзя менять."
+        ) from error
+    except IdempotencyConflict as error:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Ключ запроса уже использован.") from error
+    except SQLAlchemyError as error:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="Очередь импорта недоступна.") from error
+    return _job_view(job)
 
 
 def _optional_subject(request: Request, db: DatabaseSession) -> Subject | None:

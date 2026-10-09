@@ -1,6 +1,6 @@
 # STATUS — точка продолжения
 
-Обновлено 09.10.2026, Europe/Moscow. Стадия: **T01 PASS; T02 PASS; T03 PASS; T04 IN_PROGRESS**. T01–T03 закрыты на локальном synthetic контуре; подробные команды, ограничения и Git state фиксируются в `docs/IMPLEMENTATION_PROGRESS.md`.
+Обновлено 09.10.2026, Europe/Moscow. Стадия: **T01 PASS; T02 PASS; T03 PASS; T04 PASS**. T01–T04 закрыты на локальном synthetic контуре; подробные команды, ограничения и Git state фиксируются в `docs/IMPLEMENTATION_PROGRESS.md`.
 
 ## Факты
 
@@ -18,10 +18,10 @@
 | T01 | PASS | Bootstrap, empty migration,20 API tests, build/typecheck/Vitest/E2E, npm/pip audit, privacy and lifecycle smoke; details in IMPLEMENTATION_PROGRESS |
 | T02 | PASS | 44 API tests (21 identity), auth E2E 3, build/lint/typecheck/privacy checks; details in IMPLEMENTATION_PROGRESS |
 | T03 | PASS | 20-way activation race, scoped capabilities, revocation/HEAD/Range/cache checks, reader E2E at 360/768/1440; limitations recorded in IMPLEMENTATION_PROGRESS |
-| T04 | IN_PROGRESS | Start import/job red tests; migration revision corrected to `20261009_0004_imports.py` |
+| T04 | PASS | 73 API tests, Ruff, OpenAPI/export, privacy and dependency audit; synthetic-only import; details in IMPLEMENTATION_PROGRESS |
 | T05–T16 | NOT_STARTED | Выполнять после зависимостей из IMPLEMENTATION_PLAN |
 | DOCS_READY | PASS |17/17 обязательных файлов,4/4 original hashes,27 local links,40 eval cases, структурная проверка контрактов; PACKAGE_REVIEW |
-| TECH_READY | NOT_READY | По ACCEPTANCE требуется T01–T14, offline T15, restore/security/full user journeys; T01–T03 завершены, T04–T16 ещё не завершены |
+| TECH_READY | NOT_READY | По ACCEPTANCE требуется T01–T14, offline T15, restore/security/full user journeys; T01–T04 завершены, T05–T16 ещё не завершены |
 | CONTENT_READY | BLOCKED_EXTERNAL | Нет книги/проверенных уроков/авторского утверждения |
 | PILOT_READY | BLOCKED_EXTERNAL | Provider, content, hosting, live E2E не подтверждены |
 | PILOT_VALIDATED | NOT_STARTED | Реальные участники/результаты отсутствуют |
@@ -49,4 +49,4 @@
 
 ## Точная следующая операция
 
-Текущий шаг — T04: прочитать контракты импорта/редакций, затем начать PostgreSQL job/import red tests. Следовать точной карточке `docs/IMPLEMENTATION_PLAN.md`; результаты и resume записывать в `docs/IMPLEMENTATION_PROGRESS.md`. B01–B08 остаются открыты; локальные synthetic fixtures не превращать в content/pilot readiness.
+Точный следующий шаг — T05: начать PostgreSQL red-тесты границ FTS, разрешённого scope, draft/archived фильтра и авторской изоляции по `docs/IMPLEMENTATION_PLAN.md`. Проверить зависимости карточки T05, затем выполнить её DoD без перехода к следующей карточке. B01–B08 остаются открыты; локальные synthetic fixtures не превращать в content/pilot readiness.

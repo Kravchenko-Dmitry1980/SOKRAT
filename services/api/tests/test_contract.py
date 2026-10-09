@@ -149,3 +149,16 @@ def test_user_view_exposes_nullable_active_organization() -> None:
     assert active_org["type"] == ["string", "null"]
     assert active_org["format"] == "uuid"
     assert "active_org_id" in user_view["required"]
+
+
+def test_author_import_contract_uses_header_idempotency_and_explicit_target() -> None:
+    spec = load_spec()
+    operation = spec["paths"]["/author/imports"]["post"]
+    headers = {parameter["name"] for parameter in operation["parameters"]}
+    schema_ref = operation["requestBody"]["content"]["application/json"]["schema"]["$ref"]
+    schema_name = schema_ref.rsplit("/", 1)[1]
+    properties = spec["components"]["schemas"][schema_name]["properties"]
+
+    assert "Idempotency-Key" in headers
+    assert {"asset_id", "resource_kind", "resource_id"} <= properties.keys()
+    assert "idempotency_key" not in properties

@@ -65,6 +65,10 @@ FK включают org_id для межорганизационных связ�
 | `submit_attempt(subject, exercise_id: UUID, dto: AttemptInput, key: UUID) -> AttemptView` | Сначала durable submission, затем feedback; redacted public DTO до submission |
 | `publish(subject, resource: ResourceRef, expected_version: int) -> PublicationView` | Только author/admin с human approval exact revision; bump corpus/access/cache version |
 
+`POST /author/imports` принимает `{asset_id, resource_kind, resource_id}` и обязательный UUID `Idempotency-Key` в заголовке. Для T04 `resource_kind='book'`, `resource_id` — существующая неопубликованная `BookEdition`; тот же ключ/запрос возвращает прежнюю Job, повтор ключа с другим request hash →409. Опубликованную редакцию нельзя менять; исправление должно идти в новую draft revision. Другие типы ресурсов остаются в контракте для следующих карточек и fail closed до их реализации.
+
+`POST /author/assets` принимает только локальный multipart `file`, `display_name`, `media_type`; файл сохраняется по generated UUID в private storage. Для T04 разрешены PDF/DOCX/TXT; размер ограничен соответственно100/50/10 MiB, а весь multipart request —101 MiB. Client filename/path не используется. Автор без единой однозначной author/admin organization получает409, чужой asset/edition скрывается как404. PDF к BookEdition импортируется только при совпадении SHA-256 и page_count; в случае несовпадения source остаётся недоступен, редакция не переписывается. DOCX/TXT дают paragraph locators, `ImportSource.page_count=NULL`; OCR не выполняется. Quality sample содержит только locators/counts/warnings, без текста. Состояния источника/fragments — draft или needs_review; `GET /jobs/{id}` возвращает только status, stage, result_id и error_code.
+
 ## HTTP-карта полного M0/M1
 
 Все пути ниже относительно `/api/v1`. `R` — reader owner, `A` — author own org/course, `D` — admin own org. Даже D не получает по умолчанию чужие личные переписки.
@@ -95,7 +99,7 @@ FK включают org_id для межорганизационных связ�
 | POST /exercises/{id}/attempts; GET /attempts/{id} | R owner | AttemptInput(answer,exercise_revision)→AttemptView/Feedback; submission first |
 | POST /teacher-questions; GET /teacher-questions | R owner/A assigned | question,approved_context→QuestionView; only explicit share |
 | POST /teacher-questions/{id}/replies | A | text→ReplyView; stays in app |
-| GET /author/materials; POST /author/assets; POST /author/imports | A | local upload Metadata/Upload→Asset/Job; no URL fetch |
+| GET /author/materials; POST /author/assets; POST /author/imports | A | local upload Metadata/Upload→Asset/Job; no URL fetch. Import key is the `Idempotency-Key` header. For T04 book imports, `resource_id` names an existing unpublished edition. |
 | POST/PATCH /author/courses; POST/PATCH /author/lessons; POST/PATCH /author/exercises | A | explicit typed draft DTO, expected_version→revision; no role fields |
 | POST /author/publications/{id}/approve; POST /author/publications/{id}/publish; POST /author/publications/{id}/archive | A/D with human authority | reviewer_attestation + expected_version; audit every transition |
 | GET /author/attempts; POST /author/attempts/{id}/reviews | A assigned course | only submitted shared attempts, rubric assessment→new Feedback(reviewer) |

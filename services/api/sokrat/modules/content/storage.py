@@ -34,8 +34,16 @@ class PrivateObjectStorage:
         self.root = root
 
     def pdf_path(self, storage_key: UUID) -> Path:
+        return self._object_path(storage_key, ".pdf")
+
+    def asset_path(self, storage_key: UUID, extension: str) -> Path:
+        if extension not in {".pdf", ".docx", ".txt"}:
+            raise PrivateObjectMissing("Private source is unavailable.")
+        return self._object_path(storage_key, extension)
+
+    def _object_path(self, storage_key: UUID, extension: str) -> Path:
         root = self.root.resolve()
-        candidate = root / f"{storage_key.hex}.pdf"
+        candidate = root / f"{storage_key.hex}{extension}"
         try:
             resolved = candidate.resolve(strict=True)
             resolved.relative_to(root)

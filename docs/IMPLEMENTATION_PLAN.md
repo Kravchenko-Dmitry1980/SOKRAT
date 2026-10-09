@@ -81,21 +81,21 @@ DoD каждой карточки = её наблюдаемый результа
 
 ## T04 — импорт, редакции и review качества
 
-**Depends:** T03. **Files:** `services/api/sokrat/modules/content/{importer,service,schemas}.py`, `services/api/sokrat/modules/operations/{models,jobs}.py`, `services/api/sokrat/worker.py`, `services/api/migrations/versions/20261009_0004_imports.py` (next revision after access/content), `services/api/tests/{test_import,test_jobs}.py`.
+**Depends:** T03. **Files:** `services/api/sokrat/modules/content/{importer,service,schemas,router,storage,uploads,upload_limits,models}.py`, `services/api/sokrat/modules/operations/{models,jobs,schemas,router}.py`, `services/api/{main,worker}.py`, `services/api/migrations/versions/20261009_0004_imports.py`, `services/api/tests/{test_import,test_jobs,test_contract}.py`, `contracts/openapi.yaml`, generated `apps/web/lib/api/schema.ts`, and T04 evidence/contract documents.
 
-**Interfaces:** `import_source`→JobView, Locator, SourceFragment, draft Publication; immutable object hash/parser_version; lease/fencing worker.
+**Interfaces:** `POST /author/imports` accepts `asset_id`, `resource_kind`, `resource_id` plus `Idempotency-Key` header. For T04 `resource_kind=book` targets an existing unpublished edition; `import_source(subject, asset_id, edition_id, key)` creates a JobView, Locator, immutable source/hash/parser_version, draft fragments and quality report; worker uses lease/fencing. Other resource kinds fail closed until their cards implement them.
 
-**Test:** same import key/hash/parser→same result/no duplicate; crash resume exactly once; stale worker cannot finalize; PDF physical index and printed label distinct; poor extraction not approved; DOCX ZIP traversal/bomb rejected; fake MIME/oversize/path traversal denied. Three non-paid retries bounded.
+**Test:** same import key/hash/parser→same result/no duplicate; crash resume exactly once; stale worker cannot finalize; PDF physical index and printed label distinct; poor extraction not approved; DOCX ZIP traversal/bomb rejected; fake MIME/oversize/path traversal denied. Up to three non-paid retries after the first attempt are bounded to delays 5/20/60 seconds.
 
-**Steps:** [ ] red importer/job tests; [ ] implement PDF via pypdf, DOCX/TXT only bounded supported parsing; [ ] build 3–5 page quality report, no guessed formula/table text; [ ] ensure unsupported OCR reports blocker.
+**Steps:** [x] red importer/job tests; [x] implement PDF via pypdf, DOCX/TXT only bounded supported parsing; [x] sample up to 5 extractable segments without guessed formula/table text; [x] report `ocr_required`/review state and never claim OCR was performed.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_import.py services/api/tests/test_jobs.py -q`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_import.py services/api/tests/test_jobs.py -q`; full API regression `& .\.venv\Scripts\python.exe -m pytest services/api/tests -q`; `& .\.venv\Scripts\python.exe -m ruff check services/api`; `pwsh -NoProfile -File scripts/Export-OpenApi.ps1 -Check`; `pwsh -NoProfile -File scripts/Check-Privacy.ps1`; `& .\.venv\Scripts\python.exe -m pip_audit --progress-spinner off`; `npm run typecheck --workspace @sokrat/web`.
 
-**Expected/DoD:** sources immutable, new corrections new revision; no automatic publication. Real-book quality report BLOCKED_EXTERNAL until file; synthetic extraction functional.
+**Expected/DoD:** source/hash/parser records and imported fragments are draft-only, with no update/publication route; new source imports create a new version; job completion is fenced and idempotent; private upload and parser limits are enforced; no automatic publication. Real-book quality review remains `BLOCKED_EXTERNAL` until an approved file exists; synthetic extraction is functional.
 
 ## T05 — реальный FTS и корректные источники
 
-**Depends:** T04. **Files:** `services/api/sokrat/modules/dialogue/{retrieval,schemas}.py`, `services/api/migrations/versions/0004_search.py`, `services/api/tests/test_retrieval.py`, `services/api/sokrat/cli.py` seed-synthetic command.
+**Depends:** T04. **Files:** `services/api/sokrat/modules/dialogue/{retrieval,schemas}.py`, `services/api/migrations/versions/20261009_0005_search.py`, `services/api/tests/test_retrieval.py`, `services/api/sokrat/cli.py` seed-synthetic command.
 
 **Interfaces:** `retrieve`→RetrievalPacket, search/fragment endpoints; two-course fixtures from `contracts/fixtures/synthetic_corpus.json`.
 
@@ -109,7 +109,7 @@ DoD каждой карточки = её наблюдаемый результа
 
 ## T06 — BudgetGuard с гонками и восстановлением
 
-**Depends:** T01. Выполнять здесь в последовательности, без пересоздания T01. **Files:** `services/api/sokrat/modules/costs/{models,schemas,service}.py`, `services/api/migrations/versions/0005_costs.py`, `services/api/tests/test_budget.py`.
+**Depends:** T01. Выполнять здесь в последовательности, без пересоздания T01. **Files:** `services/api/sokrat/modules/costs/{models,schemas,service}.py`, `services/api/migrations/versions/20261009_0006_costs.py`, `services/api/tests/test_budget.py`.
 
 **Interfaces:** reserve/settle/mark_unknown/release_unsent, project global lock, period/slots/snapshot; exact algorithm CONTRACTS.
 
@@ -137,7 +137,7 @@ DoD каждой карточки = её наблюдаемый результа
 
 ## T08 — контекстный диалог и Сократ
 
-**Depends:** T05,T07. **Files:** `services/api/sokrat/modules/dialogue/{models,service,router,citations}.py`, `services/api/migrations/versions/0006_dialogue.py`, `apps/web/components/{SocratesPanel,ContextActions,SocratesPortrait}.tsx`, `services/api/tests/test_dialogue.py`, `apps/web/e2e/dialogue.spec.ts`.
+**Depends:** T05,T07. **Files:** `services/api/sokrat/modules/dialogue/{models,service,router,citations}.py`, `services/api/migrations/versions/20261009_0007_dialogue.py`, `apps/web/components/{SocratesPanel,ContextActions,SocratesPortrait}.tsx`, `services/api/tests/test_dialogue.py`, `apps/web/e2e/dialogue.spec.ts`.
 
 **Interfaces:** submit_message→202 durable MessageAccepted, job poll, retrieve/generate/validate_citations; modes explain/discuss/check. В T08 check без существующего задания возвращает честное состояние «Задания ещё не опубликованы», без эталона. Полный check→exercise/attempt вводится и принимается T10; teacher handoff — T12. Не считать эти две поздние интеграции выполненными в T08.
 
@@ -151,7 +151,7 @@ DoD каждой карточки = её наблюдаемый результа
 
 ## T09 — уроки, медиа и таймкод
 
-**Depends:** T04,T08. **Files:** `services/api/sokrat/modules/learning/{models,schemas,router,media}.py`, `services/api/migrations/versions/0007_lessons.py`, `apps/web/app/lessons/[lessonId]/page.tsx`, `apps/web/components/LecturePlayer.tsx`, `services/api/tests/test_media.py`, `apps/web/e2e/lesson.spec.ts`.
+**Depends:** T04,T08. **Files:** `services/api/sokrat/modules/learning/{models,schemas,router,media}.py`, `services/api/migrations/versions/20261009_0008_lessons.py`, `apps/web/app/lessons/[lessonId]/page.tsx`, `apps/web/components/LecturePlayer.tsx`, `services/api/tests/test_media.py`, `apps/web/e2e/lesson.spec.ts`.
 
 **Interfaces:** LessonView, MediaAsset, TranscriptSegment, VTT, context locator media; local technical fixture marks not professor lecture.
 
@@ -165,7 +165,7 @@ DoD каждой карточки = её наблюдаемый результа
 
 ## T10 — три задания и feedback
 
-**Depends:** T07,T09. **Files:** `services/api/sokrat/modules/learning/{exercises,attempts,feedback}.py`, `services/api/migrations/versions/0008_exercises.py`, `apps/web/app/exercises/[exerciseId]/page.tsx`, `services/api/tests/test_attempts.py`, `apps/web/e2e/exercises.spec.ts`.
+**Depends:** T07,T09. **Files:** `services/api/sokrat/modules/learning/{exercises,attempts,feedback}.py`, `services/api/migrations/versions/20261009_0009_exercises.py`, `apps/web/app/exercises/[exerciseId]/page.tsx`, `services/api/tests/test_attempts.py`, `apps/web/e2e/exercises.spec.ts`.
 
 **Interfaces:** ExercisePublic/Revision, AttemptInput/View, submit_attempt; rubric private required_concepts/common_errors/acceptable_answer; human Feedback override history.
 
@@ -179,7 +179,7 @@ DoD каждой карточки = её наблюдаемый результа
 
 ## T11 — кабинет, заметки, прогресс
 
-**Depends:** T03,T08,T10. **Files:** `services/api/sokrat/modules/learning/{progress,notes,dashboard}.py`, `services/api/migrations/versions/0009_progress.py`, `apps/web/app/{learn,notes}/page.tsx`, `services/api/tests/test_progress.py`, `apps/web/e2e/progress.spec.ts`.
+**Depends:** T03,T08,T10. **Files:** `services/api/sokrat/modules/learning/{progress,notes,dashboard}.py`, `services/api/migrations/versions/20261009_0010_progress.py`, `apps/web/app/{learn,notes}/page.tsx`, `services/api/tests/test_progress.py`, `apps/web/e2e/progress.spec.ts`.
 
 **Interfaces:** server Progress/Note optimistic version, `/me/learning`, last locator; saved badge only after server ack.
 
@@ -191,7 +191,7 @@ DoD каждой карточки = её наблюдаемый результа
 
 ## T12 — автор, администратор и публикация
 
-**Depends:** T04,T10,T11. **Files:** `services/api/sokrat/modules/content/publication.py`, `services/api/sokrat/modules/learning/teacher_questions.py`, `services/api/sokrat/modules/access/admin.py`, `apps/web/app/{author,admin}/page.tsx`, `services/api/migrations/versions/0010_publication.py`, `services/api/tests/test_author.py`, `apps/web/e2e/author.spec.ts`.
+**Depends:** T04,T10,T11. **Files:** `services/api/sokrat/modules/content/publication.py`, `services/api/sokrat/modules/learning/teacher_questions.py`, `services/api/sokrat/modules/access/admin.py`, `apps/web/app/{author,admin}/page.tsx`, `services/api/migrations/versions/20261009_0011_publication.py`, `services/api/tests/test_author.py`, `apps/web/e2e/author.spec.ts`.
 
 **Interfaces:** draft→approved→published, publish expected_version; explicit reviewer attestation, teacher queue/reply local; invitation/code/grant/revoke endpoints; offers versioning.
 

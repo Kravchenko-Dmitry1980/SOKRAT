@@ -564,7 +564,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Upload a local file without URL fetching */
+        /**
+         * Upload a local file without URL fetching
+         * @description Accepts PDF (100 MiB), DOCX (50 MiB), or UTF-8 TXT (10 MiB). Total multipart body is limited to 101 MiB and is stored only under a generated private object key.
+         */
         post: operations["uploadAuthorAsset"];
         delete?: never;
         options?: never;
@@ -1276,7 +1279,7 @@ export interface components {
             /** @enum {string} */
             resource_kind: "book" | "lesson" | "transcript" | "captions";
             /** Format: uuid */
-            idempotency_key: string;
+            resource_id: string;
         };
         CourseDraftInput: {
             title: string;
@@ -2703,6 +2706,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Generated private storage only; client path and multipart filename are never used. */
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["AssetUploadInput"];
@@ -2723,6 +2727,8 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            415: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
             503: components["responses"]["Error"];
@@ -2733,6 +2739,7 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                "Idempotency-Key": string;
             };
             path?: never;
             cookie?: never;

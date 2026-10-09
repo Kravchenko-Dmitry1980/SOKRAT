@@ -54,3 +54,21 @@ class FragmentView(BaseModel):
     text: str = Field(min_length=1, max_length=12000)
     locator: dict[str, int | str]
     source_title: str = Field(min_length=1, max_length=300)
+
+
+class AssetView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    display_name: str = Field(min_length=1, max_length=300)
+    media_type: str = Field(min_length=1, max_length=120)
+    size_bytes: int = Field(ge=1)
+    state: Literal["received", "queued", "ready", "rejected"]
+
+
+class ImportInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    asset_id: UUID
+    resource_kind: Literal["book", "lesson", "transcript", "captions"]
+    resource_id: UUID
