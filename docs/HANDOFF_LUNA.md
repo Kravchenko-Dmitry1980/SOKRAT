@@ -15,7 +15,7 @@
 
 Документационный пакет и первоначальная проверка `PACKAGE_REVIEW`; T01: Node/Python exact locks, FastAPI settings/health, минимальная Next UI, полный OpenAPI, project-local PostgreSQL/migration, Bootstrap/Start/Stop/privacy scripts и Playwright shell E2E. T01 PASS — см. точные команды/ограничения в `docs/IMPLEMENTATION_PROGRESS.md`. Это локальный каркас, не TECH_READY.
 
-Git: branch `codex/sokrat-m0-m1`, baseline `ebeb203`; push отсутствует и запрещён. T01 changes передавались в рабочем дереве без stage/commit на момент обновления этого файла; перед commit нужно обновить resume. Исходные4 файла сохраняются. В проекте нет `.agent/manifest.yaml`. Obsidian scoped recall не сработал из-за отсутствия MCP identity; не использовать память другого проекта.
+Git: branch `codex/sokrat-m0-m1`, documentation baseline `ebeb203`, T01 implementation commit `8ad47f2`; push отсутствует и запрещён. Этот post-commit handoff checkpoint ещё требует локального docs-only commit. Исходные4 файла сохраняются. В проекте нет `.agent/manifest.yaml`. Obsidian scoped recall не сработал из-за отсутствия MCP identity; не использовать память другого проекта.
 
 ## Текущий шаг исполнителя
 

@@ -36,7 +36,7 @@ Key decisions: Biome2.5.15 replaces the initially attempted ESLint dependency pa
 
 E2E first found Playwright using the machine-global browser path; fixed with `apps/web/tools/playwright.mjs` and reran successfully against the already-existing project cache. The first final-smoke attempts also exposed PowerShell object-count behavior; switched that check to Python JSON parsing, which confirmed54 runtime paths. These were verification harness issues, not application failures. No browser download occurred in this implementation pass.
 
-Full T01 exact test commands and output were run in the current workspace. Re-run `git diff --check`, final privacy/secret review, original hashes, PowerShell parser, and `git status --short` immediately before any local commit. Commit: T01 commit not yet created; push: none.
+Full T01 exact test commands and output were run in the current workspace. Exact staged-set review, privacy/path check, credential-pattern scan, original hashes, PowerShell parser, and staged `git diff --check` passed before the local T01 implementation commit `8ad47f2` (`feat: complete SOKRAT T01 local scaffold`). A docs-only checkpoint is being recorded after that commit. Push: none.
 
 ### T02 — NEXT
 
