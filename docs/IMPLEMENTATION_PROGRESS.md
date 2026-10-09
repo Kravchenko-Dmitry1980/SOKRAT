@@ -122,7 +122,25 @@ The pre-fix Codex Security diff scan (`8599d107-5b2f-41c2-9644-7cb1aaba70b7`) fo
 
 The new cache lifecycle tests ran RED before the fix and GREEN after it. All PostgreSQL tests use isolated test schemas. No product dependency was added; no actual project corpus, credentials, paid calls, external content transfer, or public action was involved. The content/access helpers were adjusted only as required by the stricter T05 edition and integrity checks. T04 fixtures now satisfy the current-publication contract. Exact 23-path review, privacy check, credential-format scan and staged diff check passed before local implementation commit `4e817b7`; push remains forbidden.
 
-### T06–T16
+### T06 — PASS
+
+Implemented the PostgreSQL BudgetGuard ledger, immutable price and actual-usage records, external-processing consent scope, bounded reservation DTOs, fixed server-side `BUDGET_PROJECT_ID`, and migration `20261009_0006_costs.py`. Reserve uses a project-wide PostgreSQL session advisory lock and a bounded serializable transaction; DB serialization/deadlock failures retry up to five times, provider calls never retry. The service enforces the 80,000/90,000/100,000 kop warning/stop/hard-cap thresholds, 5,000 kop live-evaluation subcap, 200 kop per-call cap, daily/user caps, and two global paid slots. It rechecks active course access, consent, provider/model allowlists and admin-verified price snapshots at reservation and dispatch. Dispatch ambiguity keeps the hold and freezes paid work; expired dispatches become unknown from recovery or snapshot; settlement is Decimal-ceiled to kopecks, idempotent, append-only, and locks both billing periods in sorted order. Ledger verification compares every settled reservation with its exact usage entry as well as period projections; restore invalidates verification and clears derived daily limits.
+
+Four focused new regressions covered fixed budget scope, eval-purpose binding, expired-dispatch recovery on snapshot, and row-level settlement reconciliation. Synthetic multi-process testing confirmed the global two-slot limit across three spawned Windows processes; 50 parallel threads exercised monthly cap and slot limits. No provider calls, real content, secrets or external transfers were used.
+
+| Check | Result |
+|---|---|
+| `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_budget.py -q --tb=short` | exit0; **19 passed**, 19 existing Alembic `path_separator` deprecation warnings |
+| `& .\.venv\Scripts\python.exe -m pytest services/api/tests -q --tb=short` | exit0; **107 passed**, 42 existing Alembic `path_separator` deprecation warnings |
+| `& .\.venv\Scripts\python.exe -m ruff check services/api` | exit0; all checks passed |
+| `& .\.venv\Scripts\python.exe -m ruff format --check services/api` | exit0; **60 files already formatted** |
+| `pwsh -NoProfile -File scripts/Export-OpenApi.ps1 -Check` | exit0; OpenAPI 3.1 valid, **54 paths**; generated TypeScript schema matches |
+| `pwsh -NoProfile -File scripts/Check-Privacy.ps1` | exit0; **124 paths** passed |
+| Codex Security diff scan `3a5c4b2a-618e-42b8-aec3-1b5631e70c63` | complete; all **6/6 source inventory items** reviewed; **0 findings**; no delegated reviewer because the current task mode disallows delegation |
+
+The focused regressions cover four new behaviors; the project-scope, eval-purpose and snapshot-recovery cases reproduced missing checks before their fixes. The row-level reconciliation test initially had a test-fixture helper typo, corrected before its passing run. The independent-process regression uses only the synthetic provider/key fixture and project-local PostgreSQL. Live provider qualification, account cap/price/usage semantics and permission for external content remain BLOCKED_EXTERNAL under B05/B06; mock and synthetic checks are not live-provider evidence. No push or public action occurred.
+
+### T07–T16
 
 NOT_STARTED. Follow dependencies and DoD in docs/IMPLEMENTATION_PLAN.md; after each card update this ledger, docs/STATUS.md, and docs/HANDOFF_LUNA.md before continuing.
 
@@ -132,4 +150,4 @@ B01 book and rights; B02 approved course/lesson/rubric and human review; B03 med
 
 ## Final review
 
-T05 is PASS; T06 is the next card after its dependency/contract review. TECH_READY, CONTENT_READY, PILOT_READY, and PILOT_VALIDATED remain separate acceptance gates in `docs/ACCEPTANCE_AND_PILOT.md`.
+T06 is PASS; T07 is the next card after its dependency/contract review. TECH_READY, CONTENT_READY, PILOT_READY, and PILOT_VALIDATED remain separate acceptance gates in `docs/ACCEPTANCE_AND_PILOT.md`.

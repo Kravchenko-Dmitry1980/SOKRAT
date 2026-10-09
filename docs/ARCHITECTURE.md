@@ -67,6 +67,8 @@ PostgreSQL Job, `FOR UPDATE SKIP LOCKED`, lease 60 секунд, heartbeat ка�
 
 Один worker, до двух активных paid slots на весь ledger, одна CPU-задача импорта. Новая реплика не добавляется без тестов глобальной конкуррентности. Queue polling 1 секунда idle backoff до 5 секунд, browser polling 1→2→5 секунд, прекращается в terminal state/скрытой вкладке. Потоковые токены в M1 не обязательны: текст публикуется только после проверки цитат; состояния настоящие.
 
+BudgetGuard — серверный модуль costs без сетевого вызова провайдера. Он принимает только единый `BUDGET_PROJECT_ID`, блокирует PostgreSQL project-level advisory lock перед serializable transaction и применяет bounded retry только к транзакционным SQLSTATE 40001/40P01. Reserve, held amount и глобальный paid slot записываются атомарно. Settlements блокируют reserve/actual месячные строки по возрастанию ключа; восстановление сверяет проекции и каждую settled reservation со своей append-only UsageEntry. Чтение budget snapshot также переводит истёкший dispatch в unknown, сохраняя hold и freeze. Restore снимает ledger attestation и оставляет paid отключённым до admin reconciliation.
+
 ## Хранение, кэши и trust boundaries
 
 PostgreSQL хранит права, версии, учебное состояние, budget ledger. Файлы — `.private/storage/<generated-id>`; объектный storage adapter позже сохраняет тот же permission contract. Путь от клиента никогда не используется напрямую. Файл берётся по MediaAsset/object_id после проверки доступа, поддерживает HEAD/Range; заголовки `private, no-store`, nosniff, CSP, безопасный Content-Disposition. Публичного bucket/истекающих URL в QR нет.

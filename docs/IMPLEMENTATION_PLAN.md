@@ -109,15 +109,15 @@ DoD каждой карточки = её наблюдаемый результа
 
 ## T06 — BudgetGuard с гонками и восстановлением
 
-**Depends:** T01. Выполнять здесь в последовательности, без пересоздания T01. **Files:** `services/api/sokrat/modules/costs/{models,schemas,service}.py`, `services/api/migrations/versions/20261009_0006_costs.py`, `services/api/tests/test_budget.py`.
+**Depends:** T01. Выполнять здесь в последовательности, без пересоздания T01. **Files:** `services/api/sokrat/config.py`, `services/api/sokrat/modules/costs/{models,schemas,service}.py`, `services/api/migrations/versions/20261009_0006_costs.py`, `services/api/tests/test_budget.py`.
 
 **Interfaces:** reserve/settle/mark_unknown/release_unsent, project global lock, period/slots/snapshot; exact algorithm CONTRACTS.
 
-**Test:** at spent89900/hold0, reserve100 allowed and next1 denied; 50 parallel reservations never exceed90000 nor slots2; warn at80000; actual settlement idempotent; unknown never releases on timeout/restart/month; month crossing freezes until verified attribution; actual>reserve emergency freeze; no snapshot/key/consent→no dispatch; daily/user/eval5000 checks; restore stale ledger starts paid-off.
+**Test:** at spent89900/hold0, reserve100 allowed and next1 denied; 50 parallel reservations never exceed90000 nor slots2; independent processes share the global two-slot cap; warn at80000; actual settlement idempotent; unknown never releases on timeout/restart/month; month crossing freezes until verified attribution; actual>reserve emergency freeze; no snapshot/key/consent→no dispatch; daily/user/eval5000 checks and eval-purpose binding; fixed server ledger identity; row-by-row settlement reconciliation; expired-dispatch recovery from both worker and snapshot; restore stale ledger starts paid-off.
 
-**Steps:** [ ] red arithmetic/property/real PostgreSQL concurrency; [ ] implement serializable budget operations with bounded DB retry (not provider retry); [ ] test multi-process and fake clock; [ ] crash recovery.
+**Steps:** [x] red arithmetic/business invariant tests; [x] implement PostgreSQL project lock + serializable operations with bounded DB retry (not provider retry); [x] test threads, independent processes and fake clock against isolated PostgreSQL; [x] crash recovery.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_budget.py -q`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_budget.py -q`; full regression `& .\.venv\Scripts\python.exe -m pytest services/api/tests -q`; `& .\.venv\Scripts\python.exe -m ruff check services/api`; `& .\.venv\Scripts\python.exe -m ruff format --check services/api`; `pwsh -NoProfile -File scripts/Check-Privacy.ps1`.
 
 **Expected/DoD:** all invariant tests PASS against isolated PostgreSQL, no float, no actual paid API. SQLite/mocks alone не доказательство race safety.
 

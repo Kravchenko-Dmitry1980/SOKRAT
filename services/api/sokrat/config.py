@@ -5,11 +5,14 @@ from __future__ import annotations
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+# One server-resolved ledger identity; requests cannot select a separate budget scope.
+BUDGET_PROJECT_ID = UUID("7f8198fc-75e9-4c3f-8a01-3d7ab6fc64c3")
 
 
 def _csv_tuple(value: Any) -> tuple[str, ...]:
