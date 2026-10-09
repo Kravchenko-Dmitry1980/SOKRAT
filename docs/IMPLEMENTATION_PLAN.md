@@ -39,21 +39,21 @@ DoD каждой карточки = её наблюдаемый результа
 
 **Depends:** документы/одобрение владельца. **Goal:** запуск минимального UI/API/своей тестовой БД с безопасными defaults.
 
-**Files:** `package.json`, `package-lock.json`, `apps/web/package.json`, `apps/web/tsconfig.json`, `apps/web/next.config.ts`, `apps/web/app/layout.tsx`, `apps/web/app/page.tsx`; `services/api/pyproject.toml`, `services/api/uv.lock`, `services/api/sokrat/{__init__,config,main,db}.py`, `services/api/alembic.ini`, `services/api/migrations/env.py`; `infra/compose.yaml`; `scripts/{Bootstrap,Start-Local,Stop-Local,Check-Privacy,Export-OpenApi}.ps1`; `contracts/openapi.yaml`; `services/api/tests/{conftest,test_config,test_contract}.py`.
+**Files:** `package.json`, `package-lock.json`, `apps/web/package.json`, `apps/web/tsconfig.json`, `apps/web/next.config.ts`, `apps/web/app/{layout,page,globals.css}`, `apps/web/src/design-tokens.{css,ts}`, `apps/web/lib/api/schema.ts`, `apps/web/tools/{next,playwright}.mjs`, `apps/web/e2e/shell.spec.ts`; `services/api/pyproject.toml`, `services/api/uv.lock`, `services/api/sokrat/{__init__,config,main,db}.py`, `services/api/alembic.ini`, `services/api/migrations/env.py`; `infra/compose.yaml`; `scripts/{Bootstrap,Start-Local,Stop-Local,Check-Privacy,Export-OpenApi}.ps1`; `contracts/openapi.yaml`; `services/api/tests/{conftest,test_config,test_contract,test_database,test_health,test_privacy}.py`.
 
 **Interfaces:** consumes `.env.example`, HTTP map; produces validated Settings, `GET /api/v1/health`, full OpenAPI, generated `apps/web/lib/api/schema.ts`. All planned endpoint DTOs typed now, handlers реализуются по карточкам и до этого не имитируют успех.
 
-**Test:** `test_paid_disabled_by_default` asserts disabled flags/cap ordering; `test_production_rejects_empty_secrets`; `test_openapi_no_answer_in_public_exercise`; smoke DB health; `Check-Privacy` запрещает staged private sentinel without printing contents.
+**Test:** `test_defaults_keep_paid_and_external_work_disabled` asserts disabled flags/cap ordering; `test_production_rejects_missing_database_and_secrets`; `test_public_exercise_contract_never_exposes_rubric_or_answer`; smoke DB health; `Check-Privacy` rejects a private sentinel path without printing its value.
 
-**Steps:** [ ] review registry pins/licenses/install scripts, lock resolver; [ ] create project scripts/isolated env without global changes; [ ] migrate empty test DB; [ ] schema validation+smoke. npm scripts define `lint`=ESLint, `typecheck`=tsc --noEmit, `build`=next build, `test`=Vitest, `e2e`=Playwright; no `next lint`.
+**Steps:** [x] review registry pins/licenses/install scripts and lock resolver; [x] create project scripts/isolated env without global changes; [x] migrate empty local DB; [x] schema validation+smoke. npm scripts define `lint`=Biome check, `format:check`=Biome formatter check, `typecheck`=tsc --noEmit, `build`=Next build, `test`=Vitest, `e2e`=Playwright with a project-local browser cache; no `next lint` or implicit browser download.
 
-**Verify:** `pwsh -NoProfile -File scripts/Bootstrap.ps1 -Mode Synthetic`; `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_config.py services/api/tests/test_contract.py -q`; `npm --prefix apps/web run typecheck`; `pwsh -NoProfile -File scripts/Check-Privacy.ps1`.
+**Verify:** `pwsh -NoProfile -File scripts/Bootstrap.ps1 -Mode Synthetic`; `& .\.venv\Scripts\python.exe -m pytest services/api/tests -q`; `npm run lint`; `npm run format:check`; `npm run typecheck`; `npm test`; `npm run build`; `npm run e2e` (after `npm --prefix apps/web run e2e:install` only when the project-local Chromium cache is missing); `npm audit --audit-level=high`; `& .\.venv\Scripts\python.exe -m pip_audit --progress-spinner off`; `pwsh -NoProfile -File scripts/Check-Privacy.ps1`.
 
-**Expected/DoD:** exit0, secrets blank rejected only when required; synthetic defaults no external AI; lockfiles and source license register. Bootstrap creates random local secrets safely with no output, never overwrites existing `.env`. Start/Stop track only this project's PID receipts. Dependency incompatibility: minimal version adjustment+ADR; missing Docker blocks DB tests honestly, no SQLite substitute for concurrency evidence.
+**Expected/DoD:** all listed local checks exit0; secrets required only for the corresponding production/paid mode; synthetic defaults have no external AI; exact lockfiles and license/audit limitations recorded. The project itself has no assigned license; dependency reports may identify the local `sokrat-api` package as `UNKNOWN`, which must not be presented as an external package license. Bootstrap creates random local secrets without output and never overwrites an existing `.env`. Start/Stop track only this project's verified process trees and database volume. Dependency incompatibility: minimal version adjustment+ADR; missing Docker blocks DB tests honestly, no SQLite substitute for concurrency evidence.
 
 ## T02 — приглашение, вход, сессия
 
-**Depends:** T01. **Files:** `services/api/sokrat/modules/identity/{models,schemas,service,router}.py`, `services/api/sokrat/cli.py`, `services/api/migrations/versions/0001_identity.py`, `apps/web/app/{login,activate}/page.tsx`, `services/api/tests/test_identity.py`, `tests/e2e/auth.spec.ts`.
+**Depends:** T01. **Files:** `services/api/sokrat/modules/identity/{models,schemas,service,router}.py`, `services/api/sokrat/cli.py`, `services/api/migrations/versions/0001_identity.py`, `apps/web/app/{login,activate}/page.tsx`, `services/api/tests/test_identity.py`, `apps/web/e2e/auth.spec.ts`.
 
 **Interfaces:** consumes Settings/DB; produces Subject/session, pre-session CSRF, login/logout/invite/reset endpoints from CONTRACTS; `python -m sokrat.cli create-admin` prompts password locally.
 
@@ -61,13 +61,13 @@ DoD каждой карточки = её наблюдаемый результа
 
 **Steps:** [ ] red role/session/CSRF tests; [ ] implement single backend auth + same-origin proxy; [ ] verify login E2E keyboard; [ ] safe audit.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_identity.py -q`; `npm run e2e -- tests/e2e/auth.spec.ts`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_identity.py -q`; `npm --prefix apps/web run e2e -- e2e/auth.spec.ts`.
 
 **Expected/DoD:** 401/403/429 as contract, no secret in UI/storage/log, default password отсутствует, two sessions/restart persistent.
 
 ## T03 — права, активация и M0 читалка
 
-**Depends:** T02. **Files:** `services/api/sokrat/modules/access/{models,schemas,service,router}.py`, `services/api/sokrat/modules/content/{models,schemas,router,storage}.py`, `services/api/migrations/versions/0002_access_content.py`, `apps/web/app/books/[slug]/page.tsx`, `apps/web/app/read/[editionId]/page.tsx`, `services/api/tests/test_access.py`, `tests/e2e/reader.spec.ts`.
+**Depends:** T02. **Files:** `services/api/sokrat/modules/access/{models,schemas,service,router}.py`, `services/api/sokrat/modules/content/{models,schemas,router,storage}.py`, `services/api/migrations/versions/0002_access_content.py`, `apps/web/app/books/[slug]/page.tsx`, `apps/web/app/read/[editionId]/page.tsx`, `services/api/tests/test_access.py`, `apps/web/e2e/reader.spec.ts`.
 
 **Interfaces:** produces `authorize`, `redeem_code`, Offer snapshots, Entitlement actions, protected manifest/file/download. Synthetic PDF created locally by fixture setup from synthetic text, stored `.private`, never copied to public.
 
@@ -75,7 +75,7 @@ DoD каждой карточки = её наблюдаемый результа
 
 **Steps:** [ ] red DB race/permissions; [ ] implement access checks before file I/O and viewer; [ ] reader E2E; [ ] inspect response caching.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_access.py -q`; `npm run e2e -- tests/e2e/reader.spec.ts`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_access.py -q`; `npm --prefix apps/web run e2e -- e2e/reader.spec.ts`.
 
 **Expected/DoD:** M0_LOCAL book path works, download capability independent, protected range media path contract reusable. Настоящая книга не требуется этому техническому тесту.
 
@@ -137,7 +137,7 @@ DoD каждой карточки = её наблюдаемый результа
 
 ## T08 — контекстный диалог и Сократ
 
-**Depends:** T05,T07. **Files:** `services/api/sokrat/modules/dialogue/{models,service,router,citations}.py`, `services/api/migrations/versions/0006_dialogue.py`, `apps/web/components/{SocratesPanel,ContextActions,SocratesPortrait}.tsx`, `services/api/tests/test_dialogue.py`, `tests/e2e/dialogue.spec.ts`.
+**Depends:** T05,T07. **Files:** `services/api/sokrat/modules/dialogue/{models,service,router,citations}.py`, `services/api/migrations/versions/0006_dialogue.py`, `apps/web/components/{SocratesPanel,ContextActions,SocratesPortrait}.tsx`, `services/api/tests/test_dialogue.py`, `apps/web/e2e/dialogue.spec.ts`.
 
 **Interfaces:** submit_message→202 durable MessageAccepted, job poll, retrieve/generate/validate_citations; modes explain/discuss/check. В T08 check без существующего задания возвращает честное состояние «Задания ещё не опубликованы», без эталона. Полный check→exercise/attempt вводится и принимается T10; teacher handoff — T12. Не считать эти две поздние интеграции выполненными в T08.
 
@@ -145,13 +145,13 @@ DoD каждой карточки = её наблюдаемый результа
 
 **Steps:** [ ] red context/citation/privacy tests; [ ] async orchestration; [ ] UI real states+original portrait; [ ] E2E source jump and failure recovery.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_dialogue.py -q`; `npm run e2e -- tests/e2e/dialogue.spec.ts`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_dialogue.py -q`; `npm --prefix apps/web run e2e -- e2e/dialogue.spec.ts`.
 
 **Expected/DoD:** traceable synthetic deterministic demo clearly labelled, no live-generation claim; production disabled mode still useful FTS/approved explanations.
 
 ## T09 — уроки, медиа и таймкод
 
-**Depends:** T04,T08. **Files:** `services/api/sokrat/modules/learning/{models,schemas,router,media}.py`, `services/api/migrations/versions/0007_lessons.py`, `apps/web/app/lessons/[lessonId]/page.tsx`, `apps/web/components/LecturePlayer.tsx`, `services/api/tests/test_media.py`, `tests/e2e/lesson.spec.ts`.
+**Depends:** T04,T08. **Files:** `services/api/sokrat/modules/learning/{models,schemas,router,media}.py`, `services/api/migrations/versions/0007_lessons.py`, `apps/web/app/lessons/[lessonId]/page.tsx`, `apps/web/components/LecturePlayer.tsx`, `services/api/tests/test_media.py`, `apps/web/e2e/lesson.spec.ts`.
 
 **Interfaces:** LessonView, MediaAsset, TranscriptSegment, VTT, context locator media; local technical fixture marks not professor lecture.
 
@@ -159,13 +159,13 @@ DoD каждой карточки = её наблюдаемый результа
 
 **Steps:** [ ] red media endpoints; [ ] implement protected player + local generated technical sample without paid tools; [ ] attach transcript to source/edition; [ ] fill lecture script template as draft only.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_media.py -q`; `npm run e2e -- tests/e2e/lesson.spec.ts`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_media.py -q`; `npm --prefix apps/web run e2e -- e2e/lesson.spec.ts`.
 
 **Expected/DoD:** 1–3 synthetic lessons playable; actual prepared lectures/consents separate blocker, not fake content-ready.
 
 ## T10 — три задания и feedback
 
-**Depends:** T07,T09. **Files:** `services/api/sokrat/modules/learning/{exercises,attempts,feedback}.py`, `services/api/migrations/versions/0008_exercises.py`, `apps/web/app/exercises/[exerciseId]/page.tsx`, `services/api/tests/test_attempts.py`, `tests/e2e/exercises.spec.ts`.
+**Depends:** T07,T09. **Files:** `services/api/sokrat/modules/learning/{exercises,attempts,feedback}.py`, `services/api/migrations/versions/0008_exercises.py`, `apps/web/app/exercises/[exerciseId]/page.tsx`, `services/api/tests/test_attempts.py`, `apps/web/e2e/exercises.spec.ts`.
 
 **Interfaces:** ExercisePublic/Revision, AttemptInput/View, submit_attempt; rubric private required_concepts/common_errors/acceptable_answer; human Feedback override history.
 
@@ -173,31 +173,31 @@ DoD каждой карточки = её наблюдаемый результа
 
 **Steps:** [ ] red disclosure/persistence/evaluation tests; [ ] implement ≥1 published synthetic exercise each kind; [ ] test standalone answer first; [ ] inspect client response/bundle.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_attempts.py -q`; `npm run e2e -- tests/e2e/exercises.spec.ts`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_attempts.py -q`; `npm --prefix apps/web run e2e -- e2e/exercises.spec.ts`.
 
-**Expected/DoD:** educational feedback, no certificate/proficiency claim; author approval fields present, synthetic approvals labelled fixture identities. Завершить check→exercise/attempt из T08: добавить `test_check_routes_to_attempt` в test_dialogue.py и выполнить повторно `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_dialogue.py -q` и `npm run e2e -- tests/e2e/dialogue.spec.ts`.
+**Expected/DoD:** educational feedback, no certificate/proficiency claim; author approval fields present, synthetic approvals labelled fixture identities. Завершить check→exercise/attempt из T08: добавить `test_check_routes_to_attempt` в test_dialogue.py и выполнить повторно `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_dialogue.py -q` и `npm --prefix apps/web run e2e -- e2e/dialogue.spec.ts`.
 
 ## T11 — кабинет, заметки, прогресс
 
-**Depends:** T03,T08,T10. **Files:** `services/api/sokrat/modules/learning/{progress,notes,dashboard}.py`, `services/api/migrations/versions/0009_progress.py`, `apps/web/app/{learn,notes}/page.tsx`, `services/api/tests/test_progress.py`, `tests/e2e/progress.spec.ts`.
+**Depends:** T03,T08,T10. **Files:** `services/api/sokrat/modules/learning/{progress,notes,dashboard}.py`, `services/api/migrations/versions/0009_progress.py`, `apps/web/app/{learn,notes}/page.tsx`, `services/api/tests/test_progress.py`, `apps/web/e2e/progress.spec.ts`.
 
 **Interfaces:** server Progress/Note optimistic version, `/me/learning`, last locator; saved badge only after server ack.
 
 **Test:** restart/new session restores book/lesson position; two tabs version conflict409 no lost notes; first Progress PUT expected_version0 creates version1; two concurrent first PUTs produce one200/one409; revoked source hidden; offline unsaved warning; user isolation; completed attempt progresses learning without implying mastery.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_progress.py -q`; `npm run e2e -- tests/e2e/progress.spec.ts`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_progress.py -q`; `npm --prefix apps/web run e2e -- e2e/progress.spec.ts`.
 
 **Expected/DoD:** «Продолжить обучение» end-to-end, no critical localStorage state. Выполнить общий red/implementation/green цикл.
 
 ## T12 — автор, администратор и публикация
 
-**Depends:** T04,T10,T11. **Files:** `services/api/sokrat/modules/content/publication.py`, `services/api/sokrat/modules/learning/teacher_questions.py`, `services/api/sokrat/modules/access/admin.py`, `apps/web/app/{author,admin}/page.tsx`, `services/api/migrations/versions/0010_publication.py`, `services/api/tests/test_author.py`, `tests/e2e/author.spec.ts`.
+**Depends:** T04,T10,T11. **Files:** `services/api/sokrat/modules/content/publication.py`, `services/api/sokrat/modules/learning/teacher_questions.py`, `services/api/sokrat/modules/access/admin.py`, `apps/web/app/{author,admin}/page.tsx`, `services/api/migrations/versions/0010_publication.py`, `services/api/tests/test_author.py`, `apps/web/e2e/author.spec.ts`.
 
 **Interfaces:** draft→approved→published, publish expected_version; explicit reviewer attestation, teacher queue/reply local; invitation/code/grant/revoke endpoints; offers versioning.
 
 **Test:** model cannot approve; editing approved content requires new approval; second author denied; personal conversations absent feed; instructor sees only explicit question and permitted attempts; offer change does not modify issued entitlement terms; unpublished answers absent search.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_author.py -q`; `npm run e2e -- tests/e2e/author.spec.ts`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_author.py -q`; `npm --prefix apps/web run e2e -- e2e/author.spec.ts`.
 
 **Expected/DoD:** full author workflow and admin rights working locally with audit, no email/SMS/live content claims. Завершить teacher handoff из T08: добавить `test_explicit_teacher_handoff` в test_dialogue.py, проверить явный выбор передаваемого текста и повторить dialogue backend/E2E suite.
 
@@ -215,13 +215,13 @@ DoD каждой карточки = её наблюдаемый результа
 
 ## T14 — интеграция, безопасность, UX и restore
 
-**Depends:** T01–T13. **Files:** `scripts/{Verify-All,Backup-Test,Restore-Test,Scan-Secrets,Audit-Dependencies}.ps1`, `tests/e2e/{journey,security,visual}.spec.ts`, `services/api/tests/test_security.py`, `docs/LOCAL_TEST_REPORT.md`; local evidence `.private/reports/`.
+**Depends:** T01–T13. **Files:** `scripts/{Verify-All,Backup-Test,Restore-Test,Scan-Secrets,Audit-Dependencies}.ps1`, `apps/web/e2e/{journey,security,visual}.spec.ts`, `services/api/tests/test_security.py`, `docs/LOCAL_TEST_REPORT.md`; local evidence `.private/reports/`.
 
 **Interfaces:** all contracts; safety checks must be real exit-code checks, fail stops report PASS.
 
 **Test:** full journey; second author/course; authorization matrix every endpoint; injection/XSS/SSRF/path upload; pre-submit source-map leak; concurrency/restart/month invariants; backup+files restore checksums in separate DB; desktop/tablet/mobile all listed screens; keyboard/captions/reduced motion/contrast; 30-session synthetic load target.
 
-**Verify:** `pwsh -NoProfile -File scripts/Verify-All.ps1 -Mode Synthetic` must execute pytest, ESLint, tsc, Vitest, next build, Playwright, privacy+secret scan, npm audit+pip-audit (or explicitly record unavailable), backup/restore. `pwsh -NoProfile -File scripts/Restore-Test.ps1` never targets primary DB.
+**Verify:** `pwsh -NoProfile -File scripts/Verify-All.ps1 -Mode Synthetic` must execute pytest, Biome, tsc, Vitest, Next build, Playwright, privacy+secret scan, npm audit+pip-audit (or explicitly record unavailable), backup/restore. `pwsh -NoProfile -File scripts/Restore-Test.ps1` never targets primary DB.
 
 **Expected/DoD:** documented counts and actual viewed screenshots, zero critical leaks/overspend; unresolved high-impact dependency advisories block deployment, never simply skip to green. Systematic debugging if failure; no security test disabling. No network paid API in regression.
 

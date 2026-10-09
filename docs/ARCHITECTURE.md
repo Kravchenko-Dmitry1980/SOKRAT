@@ -29,14 +29,14 @@ flowchart LR
 
 Domain: состояния, permissions, budget arithmetic; Application: use cases/транзакции; Infrastructure: PostgreSQL, files, Polza; Orchestration: worker и leases; Interface: HTTP/DTO и Next UI. Не делать по микросервису или абстрактному пакету на каждую сущность. Файлы внутри модулей по назначению: `models.py`, `schemas.py`, `service.py`, `router.py`, где действительно нужны.
 
-## Будущая структура (создаётся Luna, не существует на стадии проектирования)
+## Целевая структура (T01 scaffold создан; бизнес-модули добавляются своими карточками)
 
 ```text
 apps/web/                    Next App Router, components, lib/api, styles
 services/api/sokrat/         config.py, main.py, db.py, worker.py, modules/*
 services/api/migrations/     Alembic, одна история миграций
 services/api/tests/          unit/integration/contract tests
-tests/e2e/                  Playwright, synthetic only
+apps/web/e2e/                Playwright, synthetic only
 contracts/                  frozen reference schemas and safe fixtures
 infra/compose.yaml          только sokrat_db (local), отдельный restore profile
 scripts/                    PowerShell lifecycle/privacy/QR/verification

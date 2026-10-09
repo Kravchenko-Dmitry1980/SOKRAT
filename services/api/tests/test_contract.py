@@ -1,0 +1,127 @@
+import json
+from pathlib import Path
+
+from openapi_spec_validator import validate
+
+ROOT = Path(__file__).resolve().parents[3]
+SPEC_PATH = ROOT / "contracts" / "openapi.yaml"
+
+EXPECTED_OPERATIONS = {
+    ("get", "/health"),
+    ("get", "/auth/csrf"),
+    ("post", "/auth/login"),
+    ("post", "/auth/logout"),
+    ("get", "/me"),
+    ("post", "/auth/accept-invite"),
+    ("post", "/auth/reset-password"),
+    ("get", "/books/{slug}"),
+    ("get", "/editions/{id}/manifest"),
+    ("get", "/editions/{id}/file"),
+    ("head", "/editions/{id}/file"),
+    ("get", "/editions/{id}/download"),
+    ("get", "/courses/{id}/search"),
+    ("get", "/fragments/{id}"),
+    ("post", "/access/redeem"),
+    ("get", "/me/learning"),
+    ("put", "/me/progress/{resource_id}"),
+    ("get", "/me/notes"),
+    ("post", "/me/notes"),
+    ("patch", "/me/notes/{id}"),
+    ("delete", "/me/notes/{id}"),
+    ("post", "/conversations"),
+    ("get", "/conversations"),
+    ("get", "/conversations/{id}/messages"),
+    ("post", "/conversations/{id}/messages"),
+    ("get", "/jobs/{id}"),
+    ("get", "/courses/{id}/lessons"),
+    ("get", "/lessons/{id}"),
+    ("get", "/media/{id}/file"),
+    ("head", "/media/{id}/file"),
+    ("get", "/media/{id}/transcript"),
+    ("get", "/media/{id}/captions"),
+    ("get", "/exercises/{id}"),
+    ("post", "/exercises/{id}/attempts"),
+    ("get", "/attempts/{id}"),
+    ("post", "/teacher-questions"),
+    ("get", "/teacher-questions"),
+    ("post", "/teacher-questions/{id}/replies"),
+    ("get", "/author/materials"),
+    ("post", "/author/assets"),
+    ("post", "/author/imports"),
+    ("post", "/author/courses"),
+    ("patch", "/author/courses/{id}"),
+    ("post", "/author/lessons"),
+    ("patch", "/author/lessons/{id}"),
+    ("post", "/author/exercises"),
+    ("patch", "/author/exercises/{id}"),
+    ("post", "/author/publications/{id}/approve"),
+    ("post", "/author/publications/{id}/publish"),
+    ("post", "/author/publications/{id}/archive"),
+    ("get", "/author/attempts"),
+    ("post", "/author/attempts/{id}/reviews"),
+    ("post", "/admin/invitations"),
+    ("post", "/admin/reset-tokens"),
+    ("post", "/admin/entitlements"),
+    ("post", "/admin/entitlements/{id}/revoke"),
+    ("post", "/admin/activation-codes"),
+    ("get", "/admin/usage"),
+    ("get", "/admin/audit"),
+    ("get", "/admin/offers"),
+    ("patch", "/admin/offers/{id}"),
+}
+
+
+def load_spec() -> dict:
+    return json.loads(SPEC_PATH.read_text(encoding="utf-8"))
+
+
+def test_openapi_is_valid_31_and_covers_the_entire_http_map() -> None:
+    spec = load_spec()
+    validate(spec)
+    operations = {
+        (method, path)
+        for path, path_item in spec["paths"].items()
+        for method in path_item
+        if method in {"get", "post", "put", "patch", "delete", "head"}
+    }
+
+    assert spec["openapi"].startswith("3.1.")
+    assert operations == EXPECTED_OPERATIONS
+
+
+def test_mutations_require_csrf_and_path_parameters_are_complete() -> None:
+    spec = load_spec()
+    for path, path_item in spec["paths"].items():
+        declared = {
+            parameter["name"]
+            for parameter in path_item.get("parameters", [])
+            if parameter["in"] == "path"
+        }
+        declared.update(
+            parameter["name"]
+            for operation in path_item.values()
+            if isinstance(operation, dict)
+            for parameter in operation.get("parameters", [])
+            if parameter["in"] == "path"
+        )
+        assert set(part[1:-1] for part in path.split("/") if part.startswith("{")) <= declared
+
+        for method in {"post", "put", "patch", "delete"} & path_item.keys():
+            parameters = path_item[method].get("parameters", [])
+            headers = {parameter["name"] for parameter in parameters if parameter["in"] == "header"}
+            assert "X-CSRF-Token" in headers, (method, path)
+
+
+def test_public_exercise_contract_never_exposes_rubric_or_answer() -> None:
+    spec = load_spec()
+    properties = spec["components"]["schemas"]["ExercisePublic"]["properties"]
+    forbidden = {"answer", "correct_answer", "correct_option", "rubric", "expected_answer"}
+
+    assert forbidden.isdisjoint(properties)
+
+
+def test_anonymous_endpoints_do_not_inherit_session_security() -> None:
+    spec = load_spec()
+    assert spec["paths"]["/health"]["get"]["security"] == []
+    assert spec["paths"]["/auth/csrf"]["get"]["security"] == []
+    assert spec["paths"]["/books/{slug}"]["get"]["security"] == []

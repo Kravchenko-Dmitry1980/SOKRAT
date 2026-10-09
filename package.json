@@ -1,0 +1,26 @@
+{
+  "name": "sokrat-workspace",
+  "private": true,
+  "workspaces": ["apps/web"],
+  "scripts": {
+    "dev": "npm run dev --workspace @sokrat/web",
+    "build": "npm run build --workspace @sokrat/web",
+    "start": "npm run start --workspace @sokrat/web",
+    "lint": "biome check apps/web",
+    "format:check": "biome check --linter-enabled=false apps/web",
+    "typecheck": "npm run typecheck --workspace @sokrat/web",
+    "test": "npm run test --workspace @sokrat/web",
+    "e2e": "npm run e2e --workspace @sokrat/web",
+    "openapi:types": "openapi-typescript contracts/openapi.yaml -o apps/web/lib/api/schema.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.15",
+    "@playwright/test": "1.64.0",
+    "@types/node": "24.19.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "vitest": "5.0.3"
+  }
+}

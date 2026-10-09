@@ -1,0 +1,14 @@
+:root {
+  --color-canvas: #f6f4ee;
+  --color-surface: #ffffff;
+  --color-ink: #172b3a;
+  --color-muted: #52616b;
+  --color-navy: #0c1b2a;
+  --color-gold: #d4b06a;
+  --color-gold-text: #795414;
+  --color-primary: #174d64;
+  --color-cyan: #76d8f0;
+  --color-focus: #174d64;
+  --color-error: #a12828;
+  --color-success: #236039;
+}

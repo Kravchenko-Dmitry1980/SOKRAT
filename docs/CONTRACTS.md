@@ -1,6 +1,6 @@
 # Контракты v1
 
-Нормативные решения для Luna; реализации ещё нет. `contracts/openapi.yaml` фиксирует critical path. На T01 довести все endpoints ниже до OpenAPI 3.1, Pydantic и generated TypeScript; round-trip/diff тест обязателен. Не создавать несколько конкурирующих DTO вручную.
+Нормативные решения для реализации. T01 уже расширил `contracts/openapi.yaml` до полного OpenAPI3.1 контракта и сгенерировал `apps/web/lib/api/schema.ts`; DTO и бизнес-обработчики ниже остаются реализацией последующих карточек. Контрактный тест сверяет все literal operations и ключевые safety invariants. Не создавать несколько конкурирующих DTO вручную.
 
 ## Общие правила
 
@@ -103,11 +103,11 @@ FK включают org_id для межорганизационных связ�
 | POST /admin/entitlements; POST /admin/entitlements/{id}/revoke; POST /admin/activation-codes | D | offer snapshot/action/subject→grant or raw code once |
 | GET /admin/usage; GET /admin/audit; GET /admin/offers; PATCH /admin/offers/{id} | D | aggregates/events/versioned offers, no raw conversations/keys |
 
-`POST/PATCH /author/courses` notation expands to POST collection and PATCH `/{id}`; same for lessons/exercises. All state-changing requests require CSRF; no GET mutation. T01 expands this shorthand into literal OpenAPI paths. Offers update creates new version, existing entitlement snapshot unchanged.
+`POST/PATCH /author/courses` notation expands to POST collection and PATCH `/{id}`; same for lessons/exercises. All state-changing requests require CSRF; no GET mutation. These shorthand rows correspond to separate literal operations in the OpenAPI contract. Offers update creates new version, existing entitlement snapshot unchanged.
 
 Error codes: `AUTH_REQUIRED`, `ACCESS_DENIED`, `NOT_FOUND`, `VERSION_CONFLICT`, `IDEMPOTENCY_CONFLICT`, `CODE_INVALID`, `RATE_LIMITED`, `CONTENT_NOT_PUBLISHED`, `SOURCE_EXTRACTION_POOR`, `INSUFFICIENT_SOURCES`, `PATIENT_REQUEST_UNSUPPORTED`, `AI_DISABLED`, `BUDGET_EXHAUSTED`, `USAGE_UNRESOLVED`, `PRICE_UNKNOWN`, `PROVIDER_UNAVAILABLE`, `INVALID_PROVIDER_OUTPUT`, `VALIDATION_ERROR`. Budget/business denial is HTTP409 for synchronous command, or terminal job business state; 503 only transient service availability. No retryable=true for potentially charged dispatch.
 
-## DTO оставшихся кабинетов (входы T01 для расширения OpenAPI)
+## DTO остальных кабинетов
 
 Общие IDs/limits/versions наследуются из правил выше; subject/org берутся из проверенной серверной Membership. Переданный course_id/author_id не может переключить пользователя в чужой org. Private DTO автора никогда не используется как read DTO учащегося.
 

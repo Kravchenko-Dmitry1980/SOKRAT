@@ -1,20 +1,25 @@
 # Запуск и передача системному администратору
 
-Приложение пока не реализовано. Ниже — контракт будущих scripts, которые Luna создаёт в T01/T13/T14. Эти команды не выполнялись на стадии документации.
+Реализован только локальный каркас T01: минимальная русскоязычная Next-страница, FastAPI health/OpenAPI, PostgreSQL, empty migration и локальные start/stop scripts. Учётных записей, материалов, бизнес-эндпоинтов и фонового worker пока нет. Эти команды запускают только localhost и synthetic контур.
 
 ## Локальный цикл после реализации
 
 ```powershell
 Set-Location -LiteralPath 'D:\AI\Projects\Active\SOKRAT'
 pwsh -NoProfile -File scripts/Bootstrap.ps1 -Mode Synthetic
-pwsh -NoProfile -File scripts/Start-Local.ps1 -Mode Synthetic
+pwsh -NoProfile -File scripts/Start-Local.ps1
 ```
 
-Bootstrap: проверить версии/свободные порты/место; создать `.venv` уже установленным Python3.12.13 через uv без глобальных изменений; установить по `uv.lock`/`package-lock.json`; безопасно создать `.env` только если отсутствует, не печатать secrets. Для lock установки Python канонически `UV_PROJECT_ENVIRONMENT` задаётся внутри scripts абсолютным путём корневой `.venv`, затем `uv sync --project services/api --frozen`; npm `ci` в `apps/web`/root workspace согласно T01. Несуществующий lock на первом bootstrap создаётся T01 после лицензий/metadata; subsequent bootstrap не обновляет lock.
+Bootstrap проверяет точные Node/npm/Python версии и lockfiles, устанавливает проектные зависимости в root `.venv` и workspace, проверяет OpenAPI, запускает только контейнер `sokrat-local` с закреплённым PostgreSQL image digest, применяет пустую миграцию и выполняет API tests. `.env` создаётся атомарно с локальными случайными секретами, только если файла ещё нет; существующий `.env` не читается для вывода и не перезаписывается. Глобальные настройки и инструменты не меняются.
 
-Start: `docker compose -p sokrat -f infra/compose.yaml up -d db`, wait healthy, миграции только sokrat DB, seed synthetic idempotent, API/worker/web bind loopback. PowerShell helpers запускаются `Start-Process -WindowStyle Hidden`, сохраняют PID/starttime/project receipt в `.private/run`, без secrets в command line/log. Не останавливать чужой процесс при занятом порте: выбрать свободный и согласованно обновить local config/STATUS.
+Start запускает существующий проверенный контейнер и два процесса (API и Next dev) на `127.0.0.1`, фиксируя собственные PID receipts в `.private/run`; занятый порт останавливает запуск без воздействия на чужой процесс. Сейчас проверяемы только `http://127.0.0.1:3100/`, `http://127.0.0.1:8100/api/v1/health` и прокси `http://127.0.0.1:3100/api/v1/health`. Они не означают, что книга, вход или API-сценарии уже реализованы.
 
-Открыть `http://127.0.0.1:3100/books/ai-dentistry` и `/learn`. Эта ссылка локальная, не для печати. Account create-admin только через интерактивный локальный CLI; пароли не публикуются в README. `-Mode Synthetic` выбирает маркированные fixtures и deterministic/disabled provider, не реальные материалы.
+```powershell
+pwsh -NoProfile -File scripts/Stop-Local.ps1
+npm run e2e
+```
+
+Stop проверяет receipt, executable и entry point, останавливает только подтверждённое дерево процесса SOKRAT и его PostgreSQL контейнер, сохраняя volume. E2E использует локальный кэш браузера `.cache/playwright`; если его ещё нет на этой машине, однократно выполнить `npm --prefix apps/web run e2e:install`. Команда загружает Chromium в игнорируемый локальный кэш, не добавляет браузер в Git.
 
 ```powershell
 pwsh -NoProfile -File scripts/Verify-All.ps1 -Mode Synthetic

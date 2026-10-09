@@ -37,10 +37,11 @@
 /backups/
 /reports/
 /artifacts/
-/test-results/
-/playwright-report/
+**/test-results/
+**/playwright-report/
 node_modules/
 .next/
+/.cache/
 out/
 dist/
 build/
@@ -54,5 +55,6 @@ __pycache__/
 .coverage*
 coverage/
 *.tsbuildinfo
+**/*.egg-info/
 # Original prompts contain local operational context; keep them local.
 /prompts/

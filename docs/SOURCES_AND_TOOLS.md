@@ -6,9 +6,9 @@
 
 - Исходно только `oblogka.png` (2 220 518 bytes) и три Markdown в `prompts/`; `.git`, `.agent/manifest.yaml`, локальный AGENTS и книга отсутствовали. Родительские инструкции по относящимся путям не найдены; действуют соглашения владельца в чате.
 - GitHub public REST metadata: `Kravchenko-Dmitry1980/SOKRAT`, `private=false`, `visibility=public`, `default_branch=main`, `size=0`; `git ls-remote --symref` успешно вернул пустой список refs. Это совместно подтверждает пустой remote в момент аудита; история утечек ранее не доказана.
-- После защитных ignore выполнены только `git init -b main` и `git remote add origin https://github.com/Kravchenko-Dmitry1980/SOKRAT.git`. Коммитов, staging, fetch/push, PR и публикации нет.
+- На этапе аудита выполнены только `git init -b main` и `git remote add origin https://github.com/Kravchenko-Dmitry1980/SOKRAT.git`. Затем создан локальный branch `codex/sokrat-m0-m1` и commit документационного baseline `ebeb203`; runtime изменения T01 сейчас локальные и не отправлялись. Push/PR/Pages/releases не выполнялись.
 - Windows build10.0.26200, PowerShell7.6.6 Core; Ryzen9 7940H,16 logical CPU,33 522 073 600 bytes RAM (~31.2GiB), D: свободно ~116.6GiB.
-- Docker engine ответил29.8.1; Compose5.5.1. Уже есть postgres:16.12 и16.12-alpine; контейнеры не запускались. Порты3100/8100/55432 свободны при проверке, это не резерв портов.
+- Docker engine ответил29.8.1; Compose5.5.1. T01 закрепил project-local PostgreSQL по image digest и создал только `sokrat-local-db-1` с volume `sokrat-local_pgdata`. Bootstrap, migration и health checks PASS; последняя проверка остановки подтвердила `exited`, сохранённый volume и свободные порты3100/8100/55432.
 - Обложка просмотрена инструментом локального просмотра. Книга/лекции/права на внешнюю обработку отсутствуют в доступных данных; из визуального референса их не выводим.
 
 ## Runtime и выбранный стек
@@ -24,9 +24,9 @@
 | Docker/Compose | 29.8.1 /5.5.1, daemon доступен | Отдельный sokrat PostgreSQL |
 | GitHub CLI/rg | 2.97.0 /15.2.0 | Доступны, публикация не используется |
 
-Registry metadata получены read-only без установки. Начальные точные pins: Next16.4.0, React/ReactDOM19.3.0 (ReactDOM подтвердить на T01), TypeScript5.9.3; FastAPI0.143.0, Pydantic2.14.0, SQLAlchemy2.1.4, Alembic1.20.0, psycopg3.3.6, pypdf6.19.0; pytest9.1.1, Ruff0.16.10. PostgreSQL16.12 — уже локальный image. Это **выбранные baseline versions, а не доказательство совместимости всей установки**. На T01 resolver, peer dependencies, lockfiles, security advisories и smoke; при конфликте менять минимально с ADR, не весь компьютер до latest. Остальные тестовые зависимости (Playwright, ESLint, Vitest, httpx, argon2, QR encoder/decoder) пинятся T01/T13 по проверенному registry metadata, не выдумывать ещё не проверенный номер.
+T01 создал точные lockfiles и фактически проверил зависимости на Windows без глобальной установки: Node24.19.0/npm11.17.0, Python3.12.13; Next16.4.0, React/ReactDOM19.3.0, TypeScript5.9.3, Biome2.5.15, Playwright1.64.0, Vitest5.0.3, openapi-typescript7.13.0; FastAPI0.143.0, Pydantic2.14.0, pydantic-settings2.15.0, SQLAlchemy2.1.4, Alembic1.20.0, psycopg3.3.6, pypdf6.19.0, pytest9.1.1, Ruff0.16.10. PostgreSQL16.12 закреплён через локально доступный image digest в `infra/compose.yaml`. `npm ci --ignore-scripts`, `uv sync --locked`, `npm ls --depth=0`, OpenAPI validator и полный T01 Bootstrap прошли; lock и smoke совместимость подтверждены только для этого runtime, не для будущего production.
 
-Лицензии проверенных metadata: Next/React/FastAPI/Pydantic/SQLAlchemy/Alembic/pytest/Ruff — MIT; TypeScript — Apache-2.0; pypdf — BSD-3-Clause; psycopg — LGPL-3.0-only (учесть notices/linking/distribution выбранного binary package). PostgreSQL — [PostgreSQL License](https://www.postgresql.org/about/licence/). Lockfile transitive licenses/SBOM ещё не проверены; T01/T14. Проекту LICENSE не назначать. Модели/голоса/fonts — отдельные права, не наследуются от SDK.
+Лицензии и advisories проверены для установленных пакетов: Next/React/FastAPI/Pydantic/SQLAlchemy/Alembic/pytest/Ruff — MIT; TypeScript — Apache-2.0; pypdf — BSD-3-Clause; psycopg — LGPL-3.0-only; PostgreSQL — [PostgreSQL License](https://www.postgresql.org/about/licence/). `npm audit --audit-level=high` завершился с 0 уязвимостей. `pip-audit` сообщил об отсутствии известных уязвимостей зависимостей, но пропустил локальный `sokrat-api` как пакет, отсутствующий на PyPI. `pip-licenses` увидел76 записей; единственный `UNKNOWN` — собственный `sokrat-api`, потому что проекту LICENSE не назначен. Это не следует трактовать как внешнюю библиотеку или разрешение на публикацию. Первоначальный ESLint dependency path был заменён на Biome после high advisory в транзитивном пакете; итоговый lock повторно прошёл npm audit. Транзитивный аудит пакетов есть, SBOM/production distribution review остаются T14. Не назначать проекту LICENSE. Модели/голоса/fonts — отдельные права, не наследуются от SDK.
 
 ## Доступные средства этой сессии
 
@@ -38,13 +38,13 @@ Registry metadata получены read-only без установки. Нача
 | `om` MCP recall | Предыдущие решения SOKRAT | Tool доступен; ответ: нет MCP roots/identity, scoped память проекта не видна | Не выполнялся платный reasoning | Текущий бриф и файлы; не обходить scope |
 | collaboration | Один read-only review | Использован независимый checklist/review | Расход доступного лимита Codex, не Polza | Self-review |
 | writing-plans, verification-before-completion | План/доказательства | SKILL.md прочитаны | Не вызывают отдельный provider сами | Карточки и фактические проверки |
-| executing-plans, TDD, systematic-debugging | Будущая реализация | SKILL.md существует, на этой стадии не исполнялись | По среде Codex | Native последовательная работа |
-| computer-use skill / cua browser | Будущий UI localhost review | skill существует, tool объявлен; браузер не проверялся | Не считать внешние сервисы бесплатными | Локальный Playwright после установки |
+| executing-plans, TDD, systematic-debugging | Последовательное выполнение карточек | SKILL.md прочитаны; T01 Bootstrap/E2E и change-caused fixes выполнены | По среде Codex | Native PowerShell/pytest/Playwright |
+| Playwright Chromium | Локальный UI smoke | Запущен из `.cache/playwright`; E2E и визуальный обзор PASS на360/768/1440 px; screenshots только `.private/ui-review/` | Локальный browser download только при отсутствии project cache | `npm --prefix apps/web run e2e:install` |
 | imagegen/fal/HeyGen/voice integrations | Не нужны для документации | Некоторые tools/skills объявлены, доступ аккаунта/квоты не проверялись | Возможны платные операции | Оригинальный локальный CSS/SVG, готовое разрешённое видео |
 
 Не делались массовая установка plugins, активация hooks, изменение global Codex, поиск по почте/Drive. Факт metadata инструмента не подтверждает login, тариф или разрешение использовать чужой сервис. `Astra 6` и `Luna 6` — выбор владельца в UI, не product model_id. Никакие настройки разрешений не ослаблялись.
 
-Skill `writing-plans` предлагает другой каталог и выбор subagent workflow; здесь приоритет брифа: `docs/IMPLEMENTATION_PLAN.md`, один исполнитель Luna, только независимый review. Требование skill о коммитах не выполняется в стадии документации; для Luna действует прямое одобрение промпта02 после его отправки владельцем.
+Skill `writing-plans` предлагает другой каталог и выбор subagent workflow; здесь приоритет брифа: `docs/IMPLEMENTATION_PLAN.md`, один исполнитель; помощь — только независимый review. Локальные commits разрешены владельцем через prompt02; перед каждым требуется точный staged review и privacy/secret scan. Push остаётся запрещённым.
 
 ## Проверенные официальные источники
 

@@ -1,0 +1,27 @@
+services:
+  db:
+    image: postgres@sha256:23af655ba1ddf74eaa002e3deaf5fce022ab8791672336a7c1fb0ef2d57efb7f
+    environment:
+      POSTGRES_DB: sokrat
+      POSTGRES_USER: sokrat
+      POSTGRES_PASSWORD: ${SOKRAT_DB_PASSWORD:?Run scripts/Bootstrap.ps1 first}
+      TZ: Europe/Moscow
+      PGTZ: Europe/Moscow
+    ports:
+      - "127.0.0.1:${SOKRAT_DB_PORT:-55432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    restart: "no"
+    mem_limit: 1g
+    cpus: 1.0
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  pgdata:
