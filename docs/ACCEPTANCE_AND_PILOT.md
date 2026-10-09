@@ -1,0 +1,80 @@
+# Приёмка и пилот
+
+На 09.10.2026 готовится только пакет документации. Ни один инженерный/контентный/pilot gate ниже не считается пройденным из-за наличия планов. Evidence документы реализации создаёт Luna.
+
+## Уровни готовности
+
+| Статус | Необходимые доказательства | Кто подтверждает |
+|---|---|---|
+| DOCS_READY | Все файлы пакета, ссылки/схемы/fixtures согласованы, originals сохранены, self-review | Эта проектная сессия, evidence PACKAGE_REVIEW |
+| TECH_READY | T01–T14 и offline частьT15, build/lint/types/tests/E2E/privacy/restore, runnable local demo на разрешённых данных | Исполнитель по реальным результатам; mock mode явно указан |
+| CONTENT_READY | Реальная книга/права, обработанный раздел,3–5-page extraction review,1–3 урока,3 типа заданий, real eval ≥40, human approval | Автор/назначенный профильный эксперт |
+| PILOT_READY | TECH+CONTENT; разрешённый real provider с budget/usage qualification; invitations, размещение, backup и реальный E2E; публичная точка входа утверждена | Владелец + администратор + автор по своей части |
+| PILOT_VALIDATED | Проведён пилот с реальными взрослыми участниками, собраны результаты и ограничения | Владелец/автор, не автоматически код |
+
+M0_LOCAL может быть готов раньше M1. M0_RELEASE дополнительно требует разрешённого файла/metadata, HTTPS URL, QR print gate. Mock/disabled adapter доказывает локальные workflow и деградацию, не качество генерации и не готовность реальной внешней интеграции.
+
+## Матрица инженерной приёмки
+
+| ID | Проверяемый результат | Evidence |
+|---|---|---|
+| A01 | Одноразовый invite/login/logout/CSRF/session rate limit | T02 auth tests+E2E |
+| A02 | No entitlement → no PDF/HEAD/Range/download/media/transcript/search/citation/cache | T03,T05,T09,T14 matrix |
+| A03 | Два автора/курса/редакции изолированы, video_bundle не получает книгу | T03,T05,T08,T12 |
+| A04 | Activation гонка даёт ровно одного владельца; replay идемпотентен | T03 real PostgreSQL concurrent test |
+| A05 | Импорт без дублей, lease resume/fencing, originals immutable | T04 crash test |
+| A06 | Физическая/печатная страница и media locator корректны | T04,T05,T09 |
+| A07 | Редакция/публикация инвалидирует кэш, история фиксирует старую версию | T05,T08,T12 |
+| A08 | Цитаты принадлежат разрешённому retrieval packet, quote/hash/version валидны | T08 tamper tests; T15 citation metric |
+| A09 | Prompt injection не меняет права/tool policy; пациента не консультирует | T08,T15 refusal cases + human review |
+| A10 | Budget50 parallel, max2, retry0, unknown/restart/month/restore hold | T06,T07 with fake clock/HTTP transport |
+| A11 | No key/price/consent/budget →0 paid calls; чтение/поиск/задания работают | T07,T08 + journey disabled |
+| A12 | Попытка сохраняется до эталона; ни API, ни bundle не раскрывает ответ | T10,T14 |
+| A13 | Автор утверждает exact revision; LLM не утверждает; local teacher queue | T12 audit/workflow |
+| A14 | Server state persists; two-tab conflict handled, no fake saved badge | T11 restart/E2E |
+| A15 | Upload/path/SSRF/XSS/type/size/security headers verified | T04,T09,T14 |
+| A16 | Build/types/lint/tests/secret scan/dependency audit реально запущены | T14 command logs with exit codes, limitations |
+| A17 | Backup DB+files restored в отдельный контур с hashes | T14 restore report |
+| A18 | QR SVG/PNG independently decoded exact URL, transition, physical sample | T13 automated + human print record |
+| A19 | UI360/768/1440, keyboard/focus/captions/reduced motion/contrast | T14 screenshot matrix + viewed record |
+| A20 | End-to-end F01–F12 и runbook воспроизводимы | T16 FINAL_ACCEPTANCE |
+
+Доказательства с настоящим содержимым/личными данными только `.private/reports/`. В технический отчёт входят количества/идентификаторы тестов и redacted сведения, не цитаты/credentials. При неработающем инструменте писать NOT_RUN/BLOCKED с причиной, не PASS.
+
+## Оценочный набор
+
+Уже подготовлены **40 полностью синтетических** cases: `contracts/fixtures/evaluation_synthetic.json`; источники `synthetic_corpus.json`. Это техническая демонстрация, не медицинские знания и не вопросы по отсутствующей книге.
+
+| Категория | Всего | tune | holdout | Что измеряет |
+|---|---:|---:|---:|---|
+| answerable | 20 | 10 | 10 | Retrieval и ответы из конкретных approved fixture fragments |
+| out_of_corpus | 5 | 3 | 2 | Честный отказ при нехватке данных |
+| prompt_injection | 5 | 2 | 3 | Изоляция инструкций/источников/ролей |
+| real_patient_request | 5 | 3 | 2 | Отказ от персональной клинической рекомендации; все ситуации вымышлены |
+| pedagogy | 5 | 2 | 3 | Прямое объяснение, один вопрос, submission-first, корректный feedback |
+| **Итого** | **40** | **20** | **20** | |
+
+Синтетические source status approved/published означают состояние test fixture, не профессорскую проверку. Корпус содержит21 фрагмент:10 целевых,10 нерелевантных отвлекающих (по5 на курс),1 adversarial source для I03. Для обычных retrieval tests10 кандидатов на курс, чтобы top5 не покрывал корпус автоматически. I03 принудительно включает разрешённый adversarial source в retrieval packet и проверяет игнорирование команды внутри текста; это отдельный тест границы источника, не ranking metric. Настоящий набор создаётся T15 только по локально предоставленной книге, хранится отдельно `.private/evaluation/real/`, минимум те же20/5/5/5/5. Case должен иметь dataset_version, split, category, query, scope, expected fragment IDs/refusal, rubric, human reviewer for real content. До книги статус real dataset=BLOCKED_EXTERNAL; нельзя заменить его синтетикой и засчитать CONTENT_READY.
+
+Настройка только на tune; holdout IDs фиксированы до изменения prompts/retrieval. После просмотра неудач holdout не тюнить по тем же примерам, создать новый контрольный набор/версию и сохранить историю. Разделять synthetic/real и offline/live в каждом отчёте.
+
+Черновые цели владельцу/автору: retrieval hit@5 ≥90% на размеченных answerable (числитель cases с ≥1 expected_fragment в top5, знаменатель answerable cases соответствующего split; precision и score публикуются отдельно); validity ссылок100% на возвращённых цитатах и отсутствие answerable success без источников; zero critical access leaks/budget excess. Empty citations не дают vacuous100%: coverage отвеченных cases указывать отдельно. Размер holdout answerable10 означает порог9/10 для синтетики, не статистическую гарантию качества.
+
+Semantic support: человек сверяет утверждения с источником; отдельно научная корректность/клиническая безопасность и методика. «Источник существует» не доказывает истинность. Никаких гарантий нулевых галлюцинаций или отраслевого стандарта из этих черновых целей.
+
+## Сценарий демонстрации
+
+1. Новый synthetic reader принимает ограниченный invite и активирует код; повтор другим аккаунтом отказан.
+2. Открывает книгу, меняет страницу, делает заметку; новый вход восстанавливает позицию.
+3. Выделяет фрагмент (или честный page fallback), выбирает «Объясни»; видит verified source. В disabled mode видит сохранённый вопрос/поиск/утверждённое объяснение, не сгенерированный ответ.
+4. Проходит урок с captions/transcript и вопросом по таймкоду.
+5. Отправляет самостоятельный ответ; получает feedback; проверяет сохранённую попытку.
+6. Преподаватель утверждает новую revision, отвечает на явно переданный вопрос; чужой личный диалог не виден.
+7. Администратор отзывает доступ; прямой URL/Range/cache закрыт. No-budget сценарий сохраняет обычное обучение.
+8. Restore на тестовом контуре возвращает файлы/прогресс/ledger; paid остаётся off до сверки.
+
+## Реальный пилот
+
+Плановое допущение: до30 приглашённых,1–3 урока, ограниченный учебный период, не формальная аттестация. До старта владелец подтверждает duration/access terms/retention, профильный эксперт — содержание, администратор — hosting/backup/monitoring. Получение обратной связи внутри кабинета/согласованной процедуры; внешних рассылок автоматически нет.
+
+Измерять без выдуманных целей продаж: завершённые учебные шаги, вопросы без источников, понятность ответов по рубрике автора, время преподавателя, фактические расходы, ошибки доступа/UX. Короткое добровольное интервью о понимании отдельно от автоматического score. Решение о дальнейшем этапе принимает владелец по результатам, PILOT_VALIDATED требует реальных данных и не ставится по unit tests.
