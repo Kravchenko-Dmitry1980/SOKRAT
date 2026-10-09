@@ -5,7 +5,7 @@ Goal: последовательно реализовать все незави�
 ## Preflight
 
 - Исходные четыре файла (`oblogka.png`, `prompts/00_START_HERE.md`, `prompts/01_ASTRA6_MASTER_PROMPT.md`, `prompts/02_LUNA6_EXECUTION_PROMPT.md`) сохранены; повторная SHA256 сверка после T02 совпала с `docs/PACKAGE_REVIEW.md` (4/4 PASS).
-- Git branch `codex/sokrat-m0-m1`; commits: documentation baseline `ebeb203`, T01 `8ad47f2`, evidence checkpoint `874a436`. T02 exact file set staged and reviewed; local commit pending. Ветка не отправлялась; Git remote и settings не менялись.
+- Git branch `codex/sokrat-m0-m1`; commits: documentation baseline `ebeb203`, T01 `8ad47f2`, evidence checkpoint `874a436`, T02 `4619611`. Все локальные; для T02 author identity передан только в команде `git -c`, постоянные Git settings не менялись. Push отсутствует.
 - `.env` создаётся Bootstrap только если отсутствует, never printed/replaced; `.private/`, `.cache/`, browser output, media, prompts и generated reports исключены. Проверять exact staged paths до каждого commit.
 - Нет доступных разрешённых book/content inputs, reviewer-approved lessons, dedicated provider config/consent, permanent HTTPS/hosting, или participant retention decisions. Synthetic-only; paid/external content off; без внешних calls.
 - PostgreSQL service/volume принадлежат только Compose project `sokrat-local`; контейнерный image закреплён digest. Последняя проверка оставила container остановленным (`exited`) и сохранила `sokrat-local_pgdata`; listeners и SOKRAT API/Web process count = 0.
@@ -58,7 +58,7 @@ Regression tests were first added in `services/api/tests/test_identity.py`; the 
 | `pwsh -NoProfile -File scripts/Check-Privacy.ps1` | exit0; **81 paths** passed |
 | `git diff --check` | exit0; only Git LF→CRLF notices for tracked Windows files |
 
-The PostgreSQL tests used a unique `test_identity_*` schema and dropped only that schema. After checks, the verified `sokrat-local` database container was stopped; its pinned PostgreSQL image and `sokrat-local_pgdata` volume were verified, and no API/Web listeners remained. No `.env` content was read, no paid/provider call or external content transfer occurred. The exact 28-file T02 staged set passed path review, `git diff --cached --check`, `scripts/Check-Privacy.ps1`, and the staged credential-pattern scan. Local commit is pending. Push: none.
+The PostgreSQL tests used a unique `test_identity_*` schema and dropped only that schema. After checks, the verified `sokrat-local` database container was stopped; its pinned PostgreSQL image and `sokrat-local_pgdata` volume were verified, and no API/Web listeners remained. No `.env` content was read, no paid/provider call or external content transfer occurred. The exact 28-file T02 staged set passed path review, `git diff --cached --check`, `scripts/Check-Privacy.ps1`, and the staged credential-pattern scan; local commit `4619611` completed. Push: none.
 
 ### T03–T16
 

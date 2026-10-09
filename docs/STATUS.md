@@ -5,7 +5,7 @@
 ## Факты
 
 - Исходно: обложка и3 промпта, без книги/кода/Git. Все4 исходных файла сохраняются; исходные SHA256 перечислены в PACKAGE_REVIEW.
-- Remote public/empty подтверждён read-only09.10.2026. Работа находится в локальной ветке `codex/sokrat-m0-m1`; documentation baseline — `ebeb203`, реализация T01 — `8ad47f2`. Оба коммита локальные; push запрещён. `oblogka.png`, `.private`, `.env`, prompts, Playwright cache и test reports исключены.
+- Remote public/empty подтверждён read-only09.10.2026. Работа находится в локальной ветке `codex/sokrat-m0-m1`; documentation baseline — `ebeb203`, реализация T01 — `8ad47f2`, evidence checkpoint — `874a436`, реализация T02 — `4619611`. Коммиты локальные; push запрещён. `oblogka.png`, `.private`, `.env`, prompts, Playwright cache и test reports исключены.
 - Node/npm и Python зависимости установлены только в проектный workspace/`.venv`; Playwright Chromium хранится в игнорируемом `.cache/playwright`. Docker использует только закреплённый `sokrat-local` PostgreSQL; последний Start/Stop smoke подтвердил остановленные процессы/container и сохранённый volume.
 - Платных ИИ-вызовов и внешней передачи контента не было. Исходная обложка и 3 промпта сохраняются; их SHA256 перечислены в PACKAGE_REVIEW.
 - Визуальный референс просмотрен. Он не равен исходнику целевой книги и не даёт права публиковать лицо/голос.
