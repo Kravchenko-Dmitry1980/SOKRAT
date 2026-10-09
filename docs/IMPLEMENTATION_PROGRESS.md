@@ -5,7 +5,7 @@ Goal: последовательно реализовать все незави�
 ## Preflight
 
 - Исходные четыре файла (`oblogka.png`, `prompts/00_START_HERE.md`, `prompts/01_ASTRA6_MASTER_PROMPT.md`, `prompts/02_LUNA6_EXECUTION_PROMPT.md`) сохранены; повторная SHA256 сверка после T02 совпала с `docs/PACKAGE_REVIEW.md` (4/4 PASS).
-- Git branch `codex/sokrat-m0-m1`; commits: documentation baseline `ebeb203`, T01 `8ad47f2`, evidence checkpoint `874a436`, T02 `4619611`, T03 `b877651`, T04 `9a0e48e`, T05 `4e817b7`, T06 `08200ea`. Все локальные; push отсутствует и запрещён. Git settings не менялись.
+- Git branch `codex/sokrat-m0-m1`; commits: documentation baseline `ebeb203`, T01 `8ad47f2`, evidence checkpoint `874a436`, T02 `4619611`, T03 `b877651`, T04 `9a0e48e`, T05 `4e817b7`, T06 `08200ea`, T07 `29fb875`. Все локальные; push отсутствует и запрещён. Git settings не менялись.
 - `.env` создаётся Bootstrap только если отсутствует, never printed/replaced; `.private/`, `.cache/`, browser output, media, prompts и generated reports исключены. Проверять exact staged paths до каждого commit.
 - Нет доступных разрешённых book/content inputs, reviewer-approved lessons, dedicated provider config/consent, permanent HTTPS/hosting, или participant retention decisions. Synthetic-only; paid/external content off; без внешних calls.
 - PostgreSQL service/volume принадлежат только Compose project `sokrat-local`; контейнерный image закреплён digest. Последняя проверка оставила container остановленным (`exited`) и сохранила `sokrat-local_pgdata`; listeners и SOKRAT API/Web process count = 0.
@@ -155,7 +155,7 @@ Added the shared provider contract, disabled and deterministic synthetic impleme
 | `pwsh -NoProfile -File scripts/Check-Privacy.ps1` | exit0; **129 paths** passed |
 | Codex Security diff scan `d81335d1-8a6f-44b5-9e0e-fc4ee5c8311d` | complete; **7/7 changed source items** reviewed; **0 findings** |
 
-The provider tests use synthetic keys and `httpx.MockTransport`; no provider endpoint was contacted. The Codex Security report warns that the working tree changed while the scan ran; the only post-snapshot edit was the documentation-only T07 test-description update in `docs/IMPLEMENTATION_PLAN.md`, while all seven scanned source files remained unchanged. Provider account price enforcement, billing/usage semantics, retention, content rights, and external-processing permission remain BLOCKED_EXTERNAL under B05/B06. No push or public action occurred.
+The provider tests use synthetic keys and `httpx.MockTransport`; no provider endpoint was contacted. Local implementation commit `29fb875` contains the exact reviewed T07 set. The Codex Security report warns that the working tree changed while the scan ran; the only post-snapshot edit was the documentation-only T07 test-description update in `docs/IMPLEMENTATION_PLAN.md`, while all seven scanned source files remained unchanged. Provider account price enforcement, billing/usage semantics, retention, content rights, and external-processing permission remain BLOCKED_EXTERNAL under B05/B06. No push or public action occurred.
 
 ### T08–T16
 
