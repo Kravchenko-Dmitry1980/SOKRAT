@@ -13,13 +13,13 @@
 
 ## Что уже сделано
 
-Документационный пакет и `PACKAGE_REVIEW`; T01: exact locks, FastAPI settings/health, Next shell, полный OpenAPI, project-local PostgreSQL, Bootstrap/Start/Stop/privacy scripts и Playwright shell E2E. T02: FastAPI invite/login/logout/session/reset, CSRF/Origin, CLI first-admin, login/activation UI и E2E. T01/T02 PASS — точные команды и ограничения в `docs/IMPLEMENTATION_PROGRESS.md`. Это локальная реализация, не TECH_READY.
+Документационный пакет и `PACKAGE_REVIEW`; T01: exact locks, FastAPI settings/health, Next shell, полный OpenAPI, project-local PostgreSQL, Bootstrap/Start/Stop/privacy scripts и Playwright shell E2E. T02: FastAPI invite/login/logout/session/reset, CSRF/Origin, CLI first-admin, login/activation UI и E2E. T03: one-time activation, access entitlements, protected private PDF/file path, scoped course corpus, revocation and reader shell. T01–T03 PASS — точные команды и ограничения в `docs/IMPLEMENTATION_PROGRESS.md`. Это локальная реализация, не TECH_READY.
 
 Git: branch `codex/sokrat-m0-m1`, documentation baseline `ebeb203`, T01 implementation commit `8ad47f2`, progress/handoff checkpoint `874a436`, T02 implementation commit `4619611`; push отсутствует и запрещён. Исходные4 файла сохраняются. В проекте нет `.agent/manifest.yaml`. Obsidian scoped recall не сработал из-за отсутствия MCP identity; не использовать память другого проекта.
 
 ## Текущий шаг исполнителя
 
-**T01 — PASS. T02 — PASS. Следующая карточка T03: права доступа, активация и M0 читалка.** Начать с разрешений/entitlement контрактов и PostgreSQL tests: concurrent activation одного кода, same-owner retry, video_bundle без PDF, revoke до bytes/HEAD/Range/cache. Первой командой после создания tests: `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_access.py -q`; ожидать только behavior-level RED.
+**T01 — PASS. T02 — PASS. T03 — PASS. Текущая карточка T04: импорт, редакции и review качества.** Сначала прочитать контракт и существующие content models/storage, затем создать `services/api/tests/test_import.py` и `test_jobs.py` с PostgreSQL RED для idempotency, lease/fencing, locator separation, weak extraction staying draft, and bounded parser inputs. Первый verification после test creation: `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_import.py services/api/tests/test_jobs.py -q`; ожидаются только behavior-level failures, не import/config errors.
 
 Канонический runtime: Next16.4.0/React19.3.0/TS5.9.3, Python3.12.13/FastAPI0.143.0, PostgreSQL16.12 local; Biome вместо ESLint; Playwright cache находится под `.cache/playwright`. T01 lock/bootstrap и локальный smoke подтверждены. Одна auth в API, same origin; private storage/FTS/DB worker; права до retrieval и при каждом citation/file; submitted answer до rubric; paid/external content disabled by default.
 
@@ -41,4 +41,4 @@ T02 security review: Codex Security scan `9f3aafc4-591c-44d4-878e-a77339b92f1b` 
 
 После каждой карточки сохранять: последняя выполненная задача/подшаг, изменённые файлы, точные tests/counts/exit codes, commit или none, свои процессы, blockers, следующая команда. При лимите контекста обновить STATUS и этот раздел до завершения сеанса. Не обещать работу после закрытия Codex.
 
-Точное resume: читать последний блок `docs/IMPLEMENTATION_PROGRESS.md`, сверить `git status --short`, затем начать T03 RED. Чтобы запустить текущий локальный каркас: `pwsh -NoProfile -File scripts/Bootstrap.ps1 -Mode Synthetic` и `pwsh -NoProfile -File scripts/Start-Local.ps1`; остановить `pwsh -NoProfile -File scripts/Stop-Local.ps1`. Эти команды не создают пользователя, книгу или live provider.
+Точное resume: читать последний блок `docs/IMPLEMENTATION_PROGRESS.md`, сверить `git status --short`, затем продолжить T04 contract review и RED tests. Текущая Alembic revision после T03 — `20261009_0003_access_content`; новая T04 revision должна быть `20261009_0004_imports.py`. Чтобы запустить текущий локальный каркас: `pwsh -NoProfile -File scripts/Bootstrap.ps1 -Mode Synthetic` и `pwsh -NoProfile -File scripts/Start-Local.ps1`; остановить `pwsh -NoProfile -File scripts/Stop-Local.ps1`. Эти команды не создают пользователя, реальную книгу или live provider.

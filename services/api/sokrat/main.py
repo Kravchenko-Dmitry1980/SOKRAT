@@ -13,6 +13,8 @@ from sqlalchemy import Engine
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import Settings
+from .modules.access.router import router as access_router
+from .modules.content.router import router as content_router
 from .modules.identity.router import router as identity_router
 from .modules.identity.service import IdentityConfigurationError, expected_csrf
 
@@ -71,6 +73,8 @@ def create_app(
 
     application.include_router(router)
     application.include_router(identity_router)
+    application.include_router(access_router)
+    application.include_router(content_router)
 
     @application.exception_handler(StarletteHTTPException)
     async def handle_http_error(request: Request, error: StarletteHTTPException) -> JSONResponse:

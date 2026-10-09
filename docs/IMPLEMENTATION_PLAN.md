@@ -67,21 +67,21 @@ DoD каждой карточки = её наблюдаемый результа
 
 ## T03 — права, активация и M0 читалка
 
-**Depends:** T02. **Files:** `services/api/sokrat/modules/access/{models,schemas,service,router}.py`, `services/api/sokrat/modules/content/{models,schemas,router,storage}.py`, `services/api/migrations/versions/0002_access_content.py`, `apps/web/app/books/[slug]/page.tsx`, `apps/web/app/read/[editionId]/page.tsx`, `services/api/tests/test_access.py`, `apps/web/e2e/reader.spec.ts`.
+**Depends:** T02. **Files:** `services/api/sokrat/modules/access/{models,schemas,service,router}.py`, `services/api/sokrat/modules/content/{models,schemas,router,storage}.py`, `services/api/migrations/versions/20261009_0003_access_content.py` (next revision after the existing dated identity migration), `apps/web/app/books/[slug]/page.tsx`, `apps/web/app/read/[editionId]/page.tsx`, `services/api/tests/test_access.py`, `apps/web/e2e/reader.spec.ts`.
 
 **Interfaces:** produces `authorize`, `redeem_code`, Offer snapshots, Entitlement actions, protected manifest/file/download. Synthetic PDF created locally by fixture setup from synthetic text, stored `.private`, never copied to public.
 
 **Test:** 20 concurrent attempts to activate one code by two users → exactly one owner, same-owner retry same grant; video_bundle denied PDF/download but allowed separate course corpus; revoke forbids HEAD/Range/cached request; guest gets no file bytes. Unknown ID and foreign ID both404.
 
-**Steps:** [ ] red DB race/permissions; [ ] implement access checks before file I/O and viewer; [ ] reader E2E; [ ] inspect response caching.
+**Steps:** [x] mark T03 in progress and red DB race/permissions; [x] implement access checks before file I/O and viewer; [x] reader E2E; [x] inspect response caching.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_access.py -q`; `npm --prefix apps/web run e2e -- e2e/reader.spec.ts`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_access.py -q`; `npm run e2e --workspace @sokrat/web -- e2e/reader.spec.ts`; responsive screenshots and no horizontal overflow at 360/768/1440px.
 
 **Expected/DoD:** M0_LOCAL book path works, download capability independent, protected range media path contract reusable. Настоящая книга не требуется этому техническому тесту.
 
 ## T04 — импорт, редакции и review качества
 
-**Depends:** T03. **Files:** `services/api/sokrat/modules/content/{importer,service,schemas}.py`, `services/api/sokrat/modules/operations/{models,jobs}.py`, `services/api/sokrat/worker.py`, `services/api/migrations/versions/0003_imports.py`, `services/api/tests/{test_import,test_jobs}.py`.
+**Depends:** T03. **Files:** `services/api/sokrat/modules/content/{importer,service,schemas}.py`, `services/api/sokrat/modules/operations/{models,jobs}.py`, `services/api/sokrat/worker.py`, `services/api/migrations/versions/20261009_0004_imports.py` (next revision after access/content), `services/api/tests/{test_import,test_jobs}.py`.
 
 **Interfaces:** `import_source`→JobView, Locator, SourceFragment, draft Publication; immutable object hash/parser_version; lease/fencing worker.
 

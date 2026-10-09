@@ -1144,16 +1144,34 @@ export interface components {
             slug: string;
             title: string;
             description: string;
+            author_display_name: string;
             /** @enum {string} */
             access_state: "open" | "invite_required" | "unavailable";
+            /** Format: uuid */
+            edition_id: string | null;
         };
         EditionManifest: {
             /** Format: uuid */
             edition_id: string;
+            /** Format: uuid */
+            book_id: string;
+            version: number;
+            title: string;
             page_count: number;
-            chapter_count: number;
-            current_position?: components["schemas"]["PdfLocator"];
-            dialogue_coverage?: string[];
+            chapters: components["schemas"]["ChapterView"][];
+            can_download: boolean;
+            dialogue_coverage: components["schemas"]["DialogueCoverage"][];
+            last_locator: components["schemas"]["PdfLocator"] | null;
+        };
+        ChapterView: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            first_page_index: number;
+        };
+        DialogueCoverage: {
+            title: string;
+            fragment_ids: string[];
         };
         FragmentView: {
             /** Format: uuid */

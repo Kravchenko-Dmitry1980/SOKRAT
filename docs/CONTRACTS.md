@@ -115,8 +115,8 @@ Error codes: `AUTH_REQUIRED`, `ACCESS_DENIED`, `NOT_FOUND`, `VERSION_CONFLICT`, 
 |---|---|
 | LoginInput / AcceptInviteInput / ResetPasswordInput | login(3–120),password(12–128); invite:token,login,password; reset:token,new_password; passwords write-only |
 | UserView | id,display_name,active_org_id,roles[]; нет password_hash/token/session secret |
-| BookLanding | slug,title,description,author_display_name,access_state(guest/allowed/denied),published_edition_id nullable; только approved public metadata |
-| EditionManifest | id,book_id,version,title,page_count,chapters[{id,title,first_page_index}],can_download,dialogue_coverage[{title,fragment_ids}],last_locator nullable |
+| BookLanding | slug,title,description,author_display_name,access_state(open/invite_required/unavailable),edition_id nullable; только approved public metadata, edition_id только при актуальном `book.read` |
+| EditionManifest | edition_id,book_id,version,title,page_count,chapters[{id,title,first_page_index}],can_download,dialogue_coverage[{title,fragment_ids}],last_locator nullable |
 | CourseDraftInput | title(1–200),description(≤5000),book_edition_id,author_id,expected_version для update; published status не принимается из draft формы |
 | LessonDraftInput | course_id,title,order_index≥0,body_markdown≤50000,fragment_ids[],media_ids[],exercise_ids[],expected_version при update |
 | ExerciseDraftInput (author only) | course_id,kind,prompt≤10000,options[{id,text}],private_rubric{required_concepts[],common_errors[],acceptable_answer},private_correct_option nullable,source_fragment_ids[],expected_version при update |

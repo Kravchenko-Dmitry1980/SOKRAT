@@ -4647,6 +4647,11 @@
             "type": "string",
             "maxLength": 2000
           },
+          "author_display_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
           "access_state": {
             "type": "string",
             "enum": [
@@ -4654,13 +4659,22 @@
               "invite_required",
               "unavailable"
             ]
+          },
+          "edition_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         },
         "required": [
           "slug",
           "title",
           "description",
-          "access_state"
+          "author_display_name",
+          "access_state",
+          "edition_id"
         ]
       },
       "EditionManifest": {
@@ -4671,29 +4685,105 @@
             "type": "string",
             "format": "uuid"
           },
+          "book_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
           "page_count": {
             "type": "integer",
             "minimum": 1
           },
-          "chapter_count": {
-            "type": "integer",
-            "minimum": 0
+          "chapters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChapterView"
+            }
           },
-          "current_position": {
-            "$ref": "#/components/schemas/PdfLocator"
+          "can_download": {
+            "type": "boolean"
           },
           "dialogue_coverage": {
             "type": "array",
             "items": {
-              "type": "string",
-              "maxLength": 120
+              "$ref": "#/components/schemas/DialogueCoverage"
             }
+          },
+          "last_locator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PdfLocator"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "edition_id",
+          "book_id",
+          "version",
+          "title",
           "page_count",
-          "chapter_count"
+          "chapters",
+          "can_download",
+          "dialogue_coverage",
+          "last_locator"
+        ]
+      },
+      "ChapterView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "first_page_index": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "first_page_index"
+        ]
+      },
+      "DialogueCoverage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "fragment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "fragment_ids"
         ]
       },
       "FragmentView": {

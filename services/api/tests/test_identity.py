@@ -1,11 +1,13 @@
 """Synthetic contract tests for the server-owned identity boundary."""
 
 import secrets
+import sys
 import threading
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from datetime import UTC, datetime, timedelta
+from itertools import count
 from uuid import UUID, uuid4
 
 import httpx
@@ -31,6 +33,14 @@ from sokrat.modules.identity.models import (
 
 ORIGIN = "http://sokrat.test"
 TEST_PASSWORD = "synthetic-password-42"
+_TEST_CLIENT_IPS = count(1)
+
+
+def next_test_client_ip() -> str:
+    octet = next(_TEST_CLIENT_IPS)
+    if octet > 254:
+        raise RuntimeError("Identity tests exhausted the reserved IPv4 fixture range.")
+    return f"198.51.100.{octet}"
 
 
 @pytest.fixture(scope="module")
@@ -87,7 +97,7 @@ def client_for_test_app(test_app: FastAPI) -> httpx.AsyncClient:
     return httpx.AsyncClient(
         transport=httpx.ASGITransport(
             app=test_app,
-            client=(f"198.51.100.{uuid4().int % 254 + 1}", 12345),
+            client=(next_test_client_ip(), 12345),
         ),
         base_url=ORIGIN,
     )
@@ -242,7 +252,7 @@ async def test_session_and_pre_session_cookies_are_secure_in_staging(
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(
             app=staging_app,
-            client=(f"198.51.100.{uuid4().int % 254 + 1}", 12345),
+            client=(next_test_client_ip(), 12345),
         ),
         base_url=staging_origin,
     ) as client:
@@ -789,6 +799,33 @@ async def test_idle_session_expiry_is_enforced(
         expired = await client.get("/api/v1/me")
 
     assert expired.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_separate_test_clients_do_not_share_login_throttle_by_accidental_ip(
+    identity_schema: tuple[str, Engine, FastAPI], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, engine, test_app = identity_schema
+    seed_subject(engine, "isolated-reader@example.test")
+    monkeypatch.setattr(sys.modules[__name__], "uuid4", lambda: UUID(int=1))
+    failing_client = client_for_test_app(test_app)
+    valid_client = client_for_test_app(test_app)
+
+    for _ in range(5):
+        failed = await post_with_csrf(
+            failing_client,
+            "/api/v1/auth/login",
+            {"login": "isolated-reader@example.test", "password": "incorrect-password-1"},
+        )
+        assert failed.status_code == 401
+
+    login = await post_with_csrf(
+        valid_client,
+        "/api/v1/auth/login",
+        {"login": "isolated-reader@example.test", "password": TEST_PASSWORD},
+    )
+
+    assert login.status_code == 200
 
 
 @pytest.mark.asyncio

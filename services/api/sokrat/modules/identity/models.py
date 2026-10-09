@@ -40,6 +40,40 @@ class Subject(IdentityBase):
     )
 
 
+class Organization(IdentityBase):
+    __tablename__ = "identity_organizations"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    slug: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class Membership(IdentityBase):
+    __tablename__ = "identity_memberships"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('reader', 'author', 'admin')", name="ck_identity_memberships_role"
+        ),
+        Index("ix_identity_memberships_subject_org", "subject_id", "org_id"),
+    )
+
+    org_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("identity_organizations.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    subject_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("identity_subjects.id", ondelete="CASCADE"), primary_key=True
+    )
+    role: Mapped[str] = mapped_column(String(20), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class RoleAssignment(IdentityBase):
     __tablename__ = "identity_roles"
     __table_args__ = (

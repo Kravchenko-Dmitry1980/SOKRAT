@@ -60,7 +60,31 @@ Regression tests were first added in `services/api/tests/test_identity.py`; the 
 
 The PostgreSQL tests used a unique `test_identity_*` schema and dropped only that schema. After checks, the verified `sokrat-local` database container was stopped; its pinned PostgreSQL image and `sokrat-local_pgdata` volume were verified, and no API/Web listeners remained. No `.env` content was read, no paid/provider call or external content transfer occurred. The exact 28-file T02 staged set passed path review, `git diff --cached --check`, `scripts/Check-Privacy.ps1`, and the staged credential-pattern scan; local commit `4619611` completed. Push: none.
 
-### T03–T16
+### T03 — PASS
+
+Implemented server-owned activation and book/course entitlements, immutable offer terms on grants, HMAC-only activation-code storage, same-owner idempotency, and transaction-safe single-winner activation. Rights are checked before object metadata/file I/O; unknown and foreign edition IDs share a 404. Protected PDF bytes support HEAD and bounded Range with private/no-store headers; download is a separate capability. Video-bundle entitlement allows only its separately scoped synthetic corpus, not book PDF or download. Added protected book landing and reader pages; code is not written to browser storage. Access/content migration is `20261009_0003_access_content.py`, following identity migration.
+
+The 20-request/two-subject activation race yielded exactly one owner; the losing subject received no grant. Revocation denied subsequent HEAD, Range, and conditional cached requests. API tests cover guest/no bytes, same-owner replay, video-only capability, unknown/foreign ID equivalence, code digest/offer snapshot, and content response caching. E2E uses a clearly synthetic one-page PDF and checks same-origin file request, no download control, code absent from local/session storage and URL, and responsive shell at360/768/1440. The headless Chromium screenshots leave its built-in PDF plugin surface white; therefore the recorded visual pass covers the reader shell, responsive layout and protected file request, while native PDF page painting remains unverified in headless mode.
+
+| Check | Result |
+|---|---|
+| `& .\.venv\Scripts\python.exe -m pytest services/api/tests -q` | exit0; **55 passed**, 2 Alembic `path_separator` deprecation warnings |
+| `& .\.venv\Scripts\python.exe -m ruff check services/api` / `ruff format --check services/api` | exit0; all checks passed, files formatted |
+| `npm run lint` / `npm run format:check` | exit0; Biome checked22 files |
+| `npm run typecheck` | exit0; `tsc --noEmit` |
+| `npm test --workspace @sokrat/web -- --run` | exit0; **2 passed** |
+| `npm run build` | exit0; Next16.4.0 generated `/books/[slug]` and `/read/[editionId]` |
+| `npm run e2e --workspace @sokrat/web -- e2e/reader.spec.ts` | exit0; **2 passed**; viewport checks360/768/1440 |
+| `pwsh -NoProfile -File scripts/Export-OpenApi.ps1 -Check` | exit0; OpenAPI3.1 valid,54 paths; generated schema matches |
+| `pwsh -NoProfile -File scripts/Check-Privacy.ps1` | exit0;97 candidate paths passed |
+
+The first full API run exposed a test-harness IP collision: coarse rate-limit tests and unrelated tests could randomly share a synthetic `/24` client address. A deterministic regression was observed RED (`429` instead of `200`) with a forced collision, then GREEN after identity test clients received unique reserved fixture addresses; the full suite then passed. This changed no production auth behavior. Screenshots are synthetic and remain under ignored `.private/ui-review/t03/`. No real content/key was read, no provider or external request was made, and no push occurred. T03 local implementation commit: pending exact staged-set privacy review.
+
+### T04 — IN_PROGRESS
+
+Next action: read the import/version/quality contracts and existing content model/storage code, then write PostgreSQL-backed RED tests for idempotent import key/hash/parser handling, resumable leased jobs with fencing, PDF physical-vs-printed locator fields, quality thresholds that leave poor extraction in draft, and bounded DOCX/TXT/PDF validation. Use only synthetic input fixtures; real-book quality evidence is `BLOCKED_EXTERNAL` under B01. Migration filename is `20261009_0004_imports.py`, next in the verified revision chain. Do not publish or run OCR/paid tooling.
+
+### T05–T16
 
 NOT_STARTED. Follow dependencies and DoD in `docs/IMPLEMENTATION_PLAN.md`; after each card update this ledger, `docs/STATUS.md`, and `docs/HANDOFF_LUNA.md` before continuing.
 
