@@ -1,6 +1,6 @@
 # Приёмка и пилот
 
-На 09.10.2026 подготовлен пакет документации; локально завершены T01 и T02. Следующие инженерные, контентные и pilot gates подтверждаются только evidence реализации, не наличием планов.
+На 09.10.2026 подготовлен пакет документации; локально завершены T01–T05. Следующие инженерные, контентные и pilot gates подтверждаются только evidence реализации, не наличием планов.
 
 ## Уровни готовности
 
@@ -19,12 +19,12 @@ M0_LOCAL может быть готов раньше M1. M0_RELEASE дополн
 | ID | Проверяемый результат | Evidence |
 |---|---|---|
 | A01 | Одноразовый invite/login/logout/CSRF/session rate limit | T02: 44 API tests PASS (21 identity); auth E2E 3 PASS; миграция PostgreSQL, throttle/token/session regression cases — `docs/IMPLEMENTATION_PROGRESS.md` |
-| A02 | No entitlement → no PDF/HEAD/Range/download/media/transcript/search/citation/cache | T03,T05,T09,T14 matrix |
-| A03 | Два автора/курса/редакции изолированы, video_bundle не получает книгу | T03,T05,T08,T12 |
+| A02 | No entitlement → no PDF/HEAD/Range/download/media/transcript/search/citation/cache | T03: file access; T05: retrieval authorizes before cache/search, rechecks cached IDs after revocation, removes expired rows and caps concurrent cache entries at 100 per subject; full matrix remains T09/T14 |
+| A03 | Два автора/курса/редакции изолированы, video_bundle не получает книгу | T03 + T05: course/edition scope before ranking, cross-course denial, video excerpt allowed while book file remains denied; broader matrix T08/T12 |
 | A04 | Activation гонка даёт ровно одного владельца; replay идемпотентен | T03 real PostgreSQL concurrent test |
 | A05 | Импорт без дублей, lease resume/fencing, originals immutable | T04: same-key/no-duplicate and stale-worker fencing tests; retry cap; 17 import/job tests and 73 full API tests PASS. Real-source integrity remains BLOCKED_EXTERNAL until B01. |
-| A06 | Физическая/печатная страница и media locator корректны | T04: synthetic PDF physical index vs printed label and DOCX/TXT paragraph locators PASS; search/source navigation remains T05/T09. |
-| A07 | Редакция/публикация инвалидирует кэш, история фиксирует старую версию | T05,T08,T12 |
+| A06 | Физическая/печатная страница и media locator корректны | T04: synthetic PDF physical index vs printed label and DOCX/TXT paragraph locators PASS; T05 validates typed search locators and content hash; media navigation remains T09. |
+| A07 | Редакция/публикация инвалидирует кэш, история фиксирует старую версию | T05: publication revision is a cache-key dimension; test confirms a new revision excludes old fragments and returns new revision results. History workflow remains T08/T12. |
 | A08 | Цитаты принадлежат разрешённому retrieval packet, quote/hash/version валидны | T08 tamper tests; T15 citation metric |
 | A09 | Prompt injection не меняет права/tool policy; пациента не консультирует | T08,T15 refusal cases + human review |
 | A10 | Budget50 parallel, max2, retry0, unknown/restart/month/restore hold | T06,T07 with fake clock/HTTP transport |

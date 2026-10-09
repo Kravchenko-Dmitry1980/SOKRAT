@@ -11,6 +11,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -22,6 +23,7 @@ from sqlalchemy import (
     Uuid,
     func,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..identity.models import IdentityBase
@@ -271,6 +273,17 @@ class SourceFragment(ContentBase):
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     locator: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)
+    search_vector: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed(
+            "setweight(to_tsvector('russian'::regconfig, coalesce(title, '')), 'A') || "
+            "setweight(to_tsvector('simple'::regconfig, coalesce(title, '')), 'A') || "
+            "setweight(to_tsvector('russian'::regconfig, coalesce(text, '')), 'B') || "
+            "setweight(to_tsvector('simple'::regconfig, coalesce(text, '')), 'B')",
+            persisted=True,
+        ),
+        nullable=False,
+    )
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     publication_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     quality_state: Mapped[str] = mapped_column(String(24), nullable=False, default="draft")

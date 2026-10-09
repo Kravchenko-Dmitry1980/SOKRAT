@@ -5,7 +5,7 @@ Goal: последовательно реализовать все незави�
 ## Preflight
 
 - Исходные четыре файла (`oblogka.png`, `prompts/00_START_HERE.md`, `prompts/01_ASTRA6_MASTER_PROMPT.md`, `prompts/02_LUNA6_EXECUTION_PROMPT.md`) сохранены; повторная SHA256 сверка после T02 совпала с `docs/PACKAGE_REVIEW.md` (4/4 PASS).
-- Git branch `codex/sokrat-m0-m1`; commits: documentation baseline `ebeb203`, T01 `8ad47f2`, evidence checkpoint `874a436`, T02 `4619611`. Все локальные; для T02 author identity передан только в команде `git -c`, постоянные Git settings не менялись. Push отсутствует.
+- Git branch `codex/sokrat-m0-m1`; commits: documentation baseline `ebeb203`, T01 `8ad47f2`, evidence checkpoint `874a436`, T02 `4619611`, T03 `b877651`, T04 `9a0e48e`. Все локальные; push отсутствует и запрещён. Git settings не менялись.
 - `.env` создаётся Bootstrap только если отсутствует, never printed/replaced; `.private/`, `.cache/`, browser output, media, prompts и generated reports исключены. Проверять exact staged paths до каждого commit.
 - Нет доступных разрешённых book/content inputs, reviewer-approved lessons, dedicated provider config/consent, permanent HTTPS/hosting, или participant retention decisions. Synthetic-only; paid/external content off; без внешних calls.
 - PostgreSQL service/volume принадлежат только Compose project `sokrat-local`; контейнерный image закреплён digest. Последняя проверка оставила container остановленным (`exited`) и сохранила `sokrat-local_pgdata`; listeners и SOKRAT API/Web process count = 0.
@@ -97,13 +97,34 @@ T04 added author-scoped private upload/import endpoints, generated storage keys,
 | `& .\.venv\Scripts\python.exe -m pip_audit --progress-spinner off` | exit0; no known dependency vulnerabilities; local sokrat-api is skipped because it is not on PyPI |
 | `& .\.venv\Scripts\pip-licenses.exe --format markdown --packages python-multipart` | exit0; python-multipart 0.0.32, Apache-2.0 |
 
-The full API suite uses synthetic-only content and isolated PostgreSQL schemas. It included concurrent idempotency, lease reclaim/fencing, retry cap, private spool rollover, upload limits, fake MIME/path rejection, PDF locator distinction, DOCX traversal/expansion protections, no fabricated OCR, and parser timeout. No real book, key or content was read; no paid/provider call or external content transfer occurred. `git diff --check` passed. No commit or push was made. Alembic emitted only the existing path_separator deprecation warning. Real-book extraction/quality review remains BLOCKED_EXTERNAL under B01.
+The full API suite uses synthetic-only content and isolated PostgreSQL schemas. It included concurrent idempotency, lease reclaim/fencing, retry cap, private spool rollover, upload limits, fake MIME/path rejection, PDF locator distinction, DOCX traversal/expansion protections, no fabricated OCR, and parser timeout. No real book, key or content was read; no paid/provider call or external content transfer occurred. `git diff --check` passed. Local commit 9a0e48e contains the exact reviewed T04 set; no push was made. Alembic emitted only the existing path_separator deprecation warning. Real-book extraction/quality review remains BLOCKED_EXTERNAL under B01.
 
 Migration `20261009_0004_imports.py` follows the verified `20261009_0003_access_content` revision. The prior future-card names collided with the migration ID assigned to T04; IMPLEMENTATION_PLAN.md now assigns sequential 20261009_0005 through 20261009_0011 revisions to later schema cards.
 
-### T05–T16
+### T05 — PASS
 
-NOT_STARTED. Follow dependencies and DoD in `docs/IMPLEMENTATION_PLAN.md`; after each card update this ledger, `docs/STATUS.md`, and `docs/HANDOFF_LUNA.md` before continuing.
+Added real PostgreSQL Russian/simple full-text search with generated weighted `tsvector`, GIN and scope/revision indexes. Authorization, current published revision, current edition, publication state and course scope are checked before ranking; ranking is bounded to five. Query terms combine with OR so ordinary multiword queries do not require every term. The private cache contains fragment IDs only and is scoped by subject, entitlement version, course, edition, current publication revision, query hash and retrieval version; cached IDs are re-authorized and revalidated before use. Each authorized search now deletes expired rows, takes a transaction advisory lock per subject, and prunes to at most 100 active cache entries per subject. A `(subject_id, created_at, id)` index supports bounded eviction.
+
+Search hits validate current edition, approved/published quality state, typed locator and content hash. The protected fragment endpoint authorizes and checks current publication/edition before reading text, then validates integrity; corrupt metadata fails closed. A T05 regression exposed that an exact entitlement for an old edition could authorize the course’s current edition; `authorize_course` now requires the exact course edition, with regression coverage. The video-bundle fixture can retrieve its allowed course excerpt but still cannot read the book file. Added an idempotent `seed-synthetic` command restricted to development/test and loopback PostgreSQL; it never reads content files or prints connection secrets and ignores the adversarial fixture. No live corpus or provider was used.
+
+Frozen synthetic retrieval result: **20/20 answerable cases Hit@5 (100%)**. This is a technical fixture metric, not real-book quality evidence. The test corpus is synthetic and bounded; author review and real-content readiness remain blocked by B01/B02.
+
+The pre-fix Codex Security diff scan (`8599d107-5b2f-41c2-9644-7cb1aaba70b7`) found unbounded cache-row growth (low, CWE-400). A test-first regression showed both stale-row retention and the cap race: 12 concurrent distinct requests grew a seeded subject cache from 95 to 107 rows. After the fix, the two tests pass; the completed scan covers the pre-remediation snapshot and is not post-fix security qualification. Its report contains two records for the same root cause, not two distinct defects.
+
+| Check | Result |
+|---|---|
+| `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_retrieval.py -s -q --tb=short` | exit0; **15 passed**; Hit@5 **20/20**; 15 existing Alembic `path_separator` deprecation warnings |
+| `& .\.venv\Scripts\python.exe -m pytest services/api/tests -q --tb=short` | exit0; **88 passed**; 23 existing Alembic `path_separator` deprecation warnings |
+| `& .\.venv\Scripts\python.exe -m ruff check services/api` and `ruff format --check services/api` | exit0; all checks passed; **54 files already formatted** |
+| `pwsh -NoProfile -File scripts/Export-OpenApi.ps1 -Check` | exit0; OpenAPI 3.1 valid, **54 paths**; generated TypeScript schema matches |
+| `pwsh -NoProfile -File scripts/Check-Privacy.ps1` | exit0; **118 paths** passed |
+| `git diff --check` | exit0; Git reported only expected LF→CRLF notices for tracked Windows files |
+
+The new cache lifecycle tests ran RED before the fix and GREEN after it. All PostgreSQL tests use isolated test schemas. No product dependency was added; no actual project corpus, credentials, paid calls, external content transfer, or public action was involved. The content/access helpers were adjusted only as required by the stricter T05 edition and integrity checks. T04 fixtures now satisfy the current-publication contract. Local commit is pending exact path review and privacy/secret scan; push remains forbidden.
+
+### T06–T16
+
+NOT_STARTED. Follow dependencies and DoD in docs/IMPLEMENTATION_PLAN.md; after each card update this ledger, docs/STATUS.md, and docs/HANDOFF_LUNA.md before continuing.
 
 ## External blockers
 
@@ -111,4 +132,4 @@ B01 book and rights; B02 approved course/lesson/rubric and human review; B03 med
 
 ## Final review
 
-NOT_STARTED. TECH_READY, CONTENT_READY, PILOT_READY, and PILOT_VALIDATED remain separate acceptance gates in `docs/ACCEPTANCE_AND_PILOT.md`.
+T05 is PASS; T06 is the next card after its dependency/contract review. TECH_READY, CONTENT_READY, PILOT_READY, and PILOT_VALIDATED remain separate acceptance gates in `docs/ACCEPTANCE_AND_PILOT.md`.

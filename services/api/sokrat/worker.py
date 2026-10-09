@@ -27,6 +27,7 @@ from .modules.content.importer import (
     ParsedDocument,
     parse_source,
 )
+from .modules.content.integrity import fragment_content_hash
 from .modules.content.models import (
     BookEdition,
     Chapter,
@@ -213,11 +214,6 @@ def _prepare_import(
     return asset, edition, source_path, parsed
 
 
-def _fragment_hash(locator: dict[str, int | str | None], text_value: str) -> str:
-    encoded_locator = "&".join(f"{key}={locator[key]}" for key in sorted(locator))
-    return hashlib.sha256(f"{encoded_locator}\x00{text_value}".encode()).hexdigest()
-
-
 def _complete_import(
     engine: Engine,
     lease: JobLease,
@@ -325,7 +321,7 @@ def _complete_import(
                     title=segment.title,
                     locator=locator,
                     text=segment.text,
-                    content_hash=_fragment_hash(locator, segment.text),
+                    content_hash=fragment_content_hash(locator, segment.text),
                     publication_revision=source_version,
                     quality_state=fragment_state,
                     is_published=False,

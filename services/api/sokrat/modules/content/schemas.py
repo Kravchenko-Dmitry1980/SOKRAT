@@ -1,9 +1,11 @@
 """Redacted reader DTOs; storage paths and private ORM fields stay server-side."""
 
-from typing import Literal
+from __future__ import annotations
+
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class BookLanding(BaseModel):
@@ -46,13 +48,48 @@ class EditionManifest(BaseModel):
     last_locator: dict[str, int | str] | None
 
 
+class PdfLocator(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["pdf"]
+    pdf_page_index: int = Field(ge=0)
+    printed_page_label: str | None
+    fragment_id: UUID | None
+
+
+class TextLocator(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["text"]
+    chapter_id: UUID | None
+    paragraph_index: int = Field(ge=0)
+
+
+class MediaLocator(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["media"]
+    media_id: UUID
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def require_non_empty_interval(self) -> MediaLocator:
+        if self.end_ms <= self.start_ms:
+            raise ValueError("Media locator end_ms must be greater than start_ms.")
+        return self
+
+
+Locator = Annotated[PdfLocator | TextLocator | MediaLocator, Field(discriminator="kind")]
+
+
 class FragmentView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: UUID
     edition_id: UUID
     text: str = Field(min_length=1, max_length=12000)
-    locator: dict[str, int | str]
+    locator: Locator
     source_title: str = Field(min_length=1, max_length=300)
 
 

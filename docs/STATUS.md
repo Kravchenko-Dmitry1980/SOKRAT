@@ -1,11 +1,11 @@
 # STATUS — точка продолжения
 
-Обновлено 09.10.2026, Europe/Moscow. Стадия: **T01 PASS; T02 PASS; T03 PASS; T04 PASS**. T01–T04 закрыты на локальном synthetic контуре; подробные команды, ограничения и Git state фиксируются в `docs/IMPLEMENTATION_PROGRESS.md`.
+Обновлено 09.10.2026, Europe/Moscow. Стадия: **T01 PASS; T02 PASS; T03 PASS; T04 PASS; T05 PASS**. T01–T05 закрыты на локальном synthetic контуре; подробные команды, ограничения и Git state фиксируются в `docs/IMPLEMENTATION_PROGRESS.md`.
 
 ## Факты
 
 - Исходно: обложка и3 промпта, без книги/кода/Git. Все4 исходных файла сохраняются; исходные SHA256 перечислены в PACKAGE_REVIEW.
-- Remote public/empty подтверждён read-only09.10.2026. Работа находится в локальной ветке `codex/sokrat-m0-m1`; documentation baseline — `ebeb203`, реализация T01 — `8ad47f2`, evidence checkpoint — `874a436`, реализация T02 — `4619611`, реализация T03 — `b877651`. Коммиты локальные; push запрещён. `oblogka.png`, `.private`, `.env`, prompts, Playwright cache и test reports исключены.
+- Remote public/empty подтверждён read-only 09.10.2026. Работа находится в локальной ветке `codex/sokrat-m0-m1`; documentation baseline — `ebeb203`, реализация T01 — `8ad47f2`, evidence checkpoint — `874a436`, реализация T02 — `4619611`, реализация T03 — `b877651`, реализация T04 — `9a0e48e`. Коммиты локальные; push запрещён. `oblogka.png`, `.private`, `.env`, prompts, Playwright cache и test reports исключены.
 - Node/npm и Python зависимости установлены только в проектный workspace/`.venv`; Playwright Chromium хранится в игнорируемом `.cache/playwright`. Docker использует только закреплённый `sokrat-local` PostgreSQL; последний Start/Stop smoke подтвердил остановленные процессы/container и сохранённый volume.
 - Платных ИИ-вызовов и внешней передачи контента не было. Исходная обложка и 3 промпта сохраняются; их SHA256 перечислены в PACKAGE_REVIEW.
 - Визуальный референс просмотрен. Он не равен исходнику целевой книги и не даёт права публиковать лицо/голос.
@@ -19,9 +19,10 @@
 | T02 | PASS | 44 API tests (21 identity), auth E2E 3, build/lint/typecheck/privacy checks; details in IMPLEMENTATION_PROGRESS |
 | T03 | PASS | 20-way activation race, scoped capabilities, revocation/HEAD/Range/cache checks, reader E2E at 360/768/1440; limitations recorded in IMPLEMENTATION_PROGRESS |
 | T04 | PASS | 73 API tests, Ruff, OpenAPI/export, privacy and dependency audit; synthetic-only import; details in IMPLEMENTATION_PROGRESS |
-| T05–T16 | NOT_STARTED | Выполнять после зависимостей из IMPLEMENTATION_PLAN |
+| T05 | PASS | PostgreSQL FTS, scope-before-ranking, verified locator/hash, ID-only cache with expired-row cleanup and concurrent 100-entry subject cap, synthetic Hit@5 20/20; details in IMPLEMENTATION_PROGRESS |
+| T06–T16 | NOT_STARTED | Выполнять после зависимостей из IMPLEMENTATION_PLAN |
 | DOCS_READY | PASS |17/17 обязательных файлов,4/4 original hashes,27 local links,40 eval cases, структурная проверка контрактов; PACKAGE_REVIEW |
-| TECH_READY | NOT_READY | По ACCEPTANCE требуется T01–T14, offline T15, restore/security/full user journeys; T01–T04 завершены, T05–T16 ещё не завершены |
+| TECH_READY | NOT_READY | По ACCEPTANCE требуется T01–T14, offline T15, restore/security/full user journeys; T01–T05 завершены, T06–T16 ещё не завершены |
 | CONTENT_READY | BLOCKED_EXTERNAL | Нет книги/проверенных уроков/авторского утверждения |
 | PILOT_READY | BLOCKED_EXTERNAL | Provider, content, hosting, live E2E не подтверждены |
 | PILOT_VALIDATED | NOT_STARTED | Реальные участники/результаты отсутствуют |
@@ -49,4 +50,4 @@
 
 ## Точная следующая операция
 
-Точный следующий шаг — T05: начать PostgreSQL red-тесты границ FTS, разрешённого scope, draft/archived фильтра и авторской изоляции по `docs/IMPLEMENTATION_PLAN.md`. Проверить зависимости карточки T05, затем выполнить её DoD без перехода к следующей карточке. B01–B08 остаются открыты; локальные synthetic fixtures не превращать в content/pilot readiness.
+T05 PASS: 15 retrieval tests и 88 full API tests прошли; frozen synthetic answerable cases Hit@5 20/20. Новые regression tests доказали удаление истёкших строк и лимит 100 записей при конкурентных запросах. Следующая карточка — T06 BudgetGuard: сначала сверить бюджетный контракт и архитектуру, затем red-тестировать reservation arithmetic, PostgreSQL concurrency, unknown/restart/month-crossing и paid-off fail-closed invariants. Первый test command: `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_budget.py -q`. B01–B08 остаются открыты; synthetic fixtures не превращать в content/pilot readiness. T05 local commit ожидает точного path review и privacy/secret scan.

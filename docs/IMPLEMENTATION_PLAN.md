@@ -95,17 +95,17 @@ DoD каждой карточки = её наблюдаемый результа
 
 ## T05 — реальный FTS и корректные источники
 
-**Depends:** T04. **Files:** `services/api/sokrat/modules/dialogue/{retrieval,schemas}.py`, `services/api/migrations/versions/20261009_0005_search.py`, `services/api/tests/test_retrieval.py`, `services/api/sokrat/cli.py` seed-synthetic command.
+**Depends:** T04. **Files:** `services/api/sokrat/modules/dialogue/{models,retrieval,schemas,seed}.py`, `services/api/sokrat/modules/content/{integrity,models,router,schemas,service}.py`, `services/api/sokrat/modules/access/service.py`, `services/api/migrations/versions/20261009_0005_search.py`, `services/api/tests/{test_retrieval,test_access}.py`, `services/api/sokrat/{cli,main,worker}.py`, `contracts/fixtures/synthetic_corpus.json`.
 
 **Interfaces:** `retrieve`→RetrievalPacket, search/fragment endpoints; two-course fixtures from `contracts/fixtures/synthetic_corpus.json`.
 
-**Test:** allowed scope filter before ts_rank; draft/archived/other-edition not searchable; second author forbidden; same query cache subject isolation; video permitted excerpt not full PDF; top5 expected fragments; publication revision invalidates cache.
+**Test:** allowed scope filter before ts_rank; draft/archived/other-edition not searchable; second author forbidden; same query cache subject isolation; video permitted excerpt not full PDF; top5 expected fragments; publication revision invalidates cache; expired cache rows are removed; concurrent unique queries keep each subject at or below 100 cache entries.
 
-**Steps:** [ ] red scope/search assertions; [ ] PostgreSQL russian + simple indexed text search; [ ] validate locator/quote/hash; [ ] measure retrieval baseline on frozen cases.
+**Steps:** [x] red scope/search assertions; [x] PostgreSQL Russian + simple indexed text search; [x] validate locator/content hash; [x] measure retrieval baseline on frozen cases; [x] add loopback-only synthetic corpus seed command; [x] remove expired cache rows and enforce a transaction-serialized 100-entry subject cap.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_retrieval.py -q`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_retrieval.py -q`; full API regression; Ruff check/format; OpenAPI contract check; privacy-path check; `git diff --check`.
 
-**Expected/DoD:** actual SQL FTS, no mock search/no claim hybrid. Hit@5 measurements separate from unit pass.
+**Expected/DoD:** actual SQL FTS, no mock search/no claim hybrid; ID-only cache has expired-row cleanup and a concurrency-safe cap of 100 entries per subject. Frozen synthetic answerable baseline is reported separately from test pass; it is not evidence of real-book quality.
 
 ## T06 — BudgetGuard с гонками и восстановлением
 

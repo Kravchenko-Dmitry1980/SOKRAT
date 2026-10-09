@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..identity.models import Membership, Subject
@@ -12,7 +12,18 @@ from ..identity.service import user_roles
 from ..operations.jobs import canonical_request_hash, enqueue_import
 from ..operations.models import OperationJob
 from .importer import PARSER_VERSION
-from .models import BookEdition, ContentAsset
+from .models import BookEdition, ContentAsset, Course, Publication
+
+
+def current_published_revision(db: Session, course: Course) -> int | None:
+    return db.scalar(
+        select(func.max(Publication.revision)).where(
+            Publication.org_id == course.org_id,
+            Publication.resource_type == "course",
+            Publication.resource_id == course.id,
+            Publication.state == "published",
+        )
+    )
 
 
 class AuthorAccessDenied(PermissionError):

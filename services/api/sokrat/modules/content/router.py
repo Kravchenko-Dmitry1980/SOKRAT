@@ -38,6 +38,7 @@ from ..operations.jobs import IdempotencyConflict
 from ..operations.models import OperationJob
 from ..operations.schemas import JobView
 from .importer import ImportFileError
+from .integrity import FragmentIntegrityError, verified_fragment_locator
 from .models import Book, BookEdition, Chapter, ContentAsset, Course, SourceFragment
 from .schemas import (
     AssetView,
@@ -55,6 +56,7 @@ from .service import (
     ImportTargetNotFound,
     author_organization,
     create_import_job,
+    current_published_revision,
 )
 from .storage import InvalidByteRange, PrivateObjectMissing, PrivateObjectStorage, select_range
 from .uploads import parse_private_upload_form, store_upload
@@ -337,33 +339,67 @@ def permitted_fragment(
     id: UUID,
     subject: Annotated[Subject, Depends(get_subject)],
     db: Annotated[DatabaseSession, Depends(get_db)],
+    response: Response,
 ) -> FragmentView:
+    metadata = db.execute(
+        select(
+            SourceFragment.id,
+            SourceFragment.org_id,
+            SourceFragment.course_id,
+            SourceFragment.edition_id,
+            SourceFragment.publication_revision,
+            SourceFragment.is_published,
+            SourceFragment.quality_state,
+        ).where(SourceFragment.id == id)
+    ).one_or_none()
+    if (
+        metadata is None
+        or not metadata.is_published
+        or metadata.quality_state not in {"approved", "published"}
+        or metadata.course_id is None
+    ):
+        raise HTTPException(status_code=404, detail="Материал не найден.")
+    try:
+        course, _scope = authorize_course(db, subject, metadata.course_id, "corpus.read")
+    except ResourceNotFound as error:
+        raise HTTPException(status_code=404, detail="Материал не найден.") from error
+    publication_revision = current_published_revision(db, course)
+    if (
+        publication_revision is None
+        or course.edition_id is None
+        or metadata.org_id != course.org_id
+        or metadata.edition_id != course.edition_id
+        or metadata.publication_revision != publication_revision
+    ):
+        raise HTTPException(status_code=404, detail="Материал не найден.")
+
     fragment = db.scalar(
         select(SourceFragment).where(
             SourceFragment.id == id,
+            SourceFragment.org_id == course.org_id,
+            SourceFragment.course_id == course.id,
+            SourceFragment.edition_id == course.edition_id,
+            SourceFragment.publication_revision == publication_revision,
+            SourceFragment.quality_state.in_(("approved", "published")),
             SourceFragment.is_published.is_(True),
         )
     )
     if fragment is None:
         raise HTTPException(status_code=404, detail="Материал не найден.")
-    course = db.scalar(
-        select(Course).where(
-            Course.id == fragment.course_id,
-            Course.org_id == fragment.org_id,
-            Course.is_published.is_(True),
-        )
-    )
-    if course is None or course.edition_id is None:
-        raise HTTPException(status_code=404, detail="Материал не найден.")
     try:
-        authorize_course(db, subject, course.id, "corpus.read")
-    except ResourceNotFound as error:
-        raise HTTPException(status_code=404, detail="Материал не найден.") from error
+        locator = verified_fragment_locator(fragment)
+    except FragmentIntegrityError as error:
+        raise HTTPException(status_code=503, detail="Материал временно недоступен.") from error
+    if not fragment.text:
+        raise HTTPException(status_code=503, detail="Материал временно недоступен.")
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Cookie"
+    response.headers["X-Content-Type-Options"] = "nosniff"
     return FragmentView(
         id=fragment.id,
         edition_id=course.edition_id,
         text=fragment.text[:12000],
-        locator=fragment.locator,
+        locator=locator,
         source_title=fragment.title,
     )
 

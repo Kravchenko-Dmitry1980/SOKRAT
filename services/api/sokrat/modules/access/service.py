@@ -499,6 +499,7 @@ def authorize_course(
         resource_type="course",
         resource_id=course.id,
         action=action,
+        edition_id=course.edition_id,
     )
     if entitlement is None:
         raise ResourceNotFound("Resource not found.")

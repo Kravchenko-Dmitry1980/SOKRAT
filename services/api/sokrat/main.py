@@ -16,6 +16,7 @@ from .config import Settings
 from .modules.access.router import router as access_router
 from .modules.content.router import router as content_router
 from .modules.content.upload_limits import UploadBodyLimitMiddleware
+from .modules.dialogue.retrieval import router as dialogue_router
 from .modules.identity.router import router as identity_router
 from .modules.identity.service import IdentityConfigurationError, expected_csrf
 from .modules.operations.router import router as operations_router
@@ -77,6 +78,7 @@ def create_app(
     application.include_router(identity_router)
     application.include_router(access_router)
     application.include_router(content_router)
+    application.include_router(dialogue_router)
     application.include_router(operations_router)
 
     @application.exception_handler(StarletteHTTPException)

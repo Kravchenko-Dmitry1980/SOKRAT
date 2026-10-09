@@ -34,7 +34,15 @@ from sokrat.modules.access.models import (
     Entitlement,
 )
 from sokrat.modules.access.service import code_digest, issue_activation_code, revoke_entitlement
-from sokrat.modules.content.models import Book, BookEdition, Chapter, Course, SourceFragment
+from sokrat.modules.content.integrity import fragment_content_hash
+from sokrat.modules.content.models import (
+    Book,
+    BookEdition,
+    Chapter,
+    Course,
+    Publication,
+    SourceFragment,
+)
 from sokrat.modules.identity.models import Membership, Organization, RoleAssignment, Subject
 
 ORIGIN = "http://sokrat.test"
@@ -244,15 +252,25 @@ def seed_content(
         edition_id=edition.id,
         is_published=True,
     )
+    fragment_id = uuid4()
+    fragment_locator = {
+        "kind": "pdf",
+        "pdf_page_index": 0,
+        "printed_page_label": "1",
+        "fragment_id": str(fragment_id),
+    }
+    fragment_text = "This is synthetic course text, not a real book excerpt."
     fragment = SourceFragment(
-        id=uuid4(),
+        id=fragment_id,
         org_id=org.id,
         course_id=course.id,
+        edition_id=edition.id,
         title="Synthetic allowed excerpt",
-        locator={"kind": "pdf", "page_index": 0},
-        text="This is synthetic course text, not a real book excerpt.",
-        content_hash=hashlib.sha256(b"synthetic course fixture").hexdigest(),
+        locator=fragment_locator,
+        text=fragment_text,
+        content_hash=fragment_content_hash(fragment_locator, fragment_text),
         publication_revision=1,
+        quality_state="published",
         is_published=True,
     )
     offer_book = AccessOffer(
@@ -295,6 +313,16 @@ def seed_content(
             [edition, foreign_edition, course, fragment, chapter, offer_book, offer_course]
         )
         session.flush()
+        session.add(
+            Publication(
+                org_id=org.id,
+                resource_type="course",
+                resource_id=course.id,
+                revision=1,
+                state="published",
+                created_by=reader_a.id,
+            )
+        )
         book_code = _make_code(access.settings, session, offer_book, created_by=reader_a.id)
         course_code = _make_code(access.settings, session, offer_course, created_by=reader_a.id)
         session.commit()
