@@ -15,7 +15,7 @@
 
 Документационный пакет и `PACKAGE_REVIEW`; T01: exact locks, FastAPI settings/health, Next shell, полный OpenAPI, project-local PostgreSQL, Bootstrap/Start/Stop/privacy scripts и Playwright shell E2E. T02: FastAPI invite/login/logout/session/reset, CSRF/Origin, CLI first-admin, login/activation UI и E2E. T03: one-time activation, access entitlements, protected private PDF/file path, scoped course corpus, revocation and reader shell. T01–T03 PASS — точные команды и ограничения в `docs/IMPLEMENTATION_PROGRESS.md`. Это локальная реализация, не TECH_READY.
 
-Git: branch `codex/sokrat-m0-m1`, documentation baseline `ebeb203`, T01 implementation commit `8ad47f2`, progress/handoff checkpoint `874a436`, T02 implementation commit `4619611`; push отсутствует и запрещён. Исходные4 файла сохраняются. В проекте нет `.agent/manifest.yaml`. Obsidian scoped recall не сработал из-за отсутствия MCP identity; не использовать память другого проекта.
+Git: branch `codex/sokrat-m0-m1`, documentation baseline `ebeb203`, T01 implementation commit `8ad47f2`, progress/handoff checkpoint `874a436`, T02 implementation commit `4619611`, T03 implementation commit `b877651`; push отсутствует и запрещён. Исходные4 файла сохраняются. В проекте нет `.agent/manifest.yaml`. Obsidian scoped recall не сработал из-за отсутствия MCP identity; не использовать память другого проекта.
 
 ## Текущий шаг исполнителя
 

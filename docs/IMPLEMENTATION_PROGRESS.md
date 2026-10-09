@@ -78,7 +78,7 @@ The 20-request/two-subject activation race yielded exactly one owner; the losing
 | `pwsh -NoProfile -File scripts/Export-OpenApi.ps1 -Check` | exit0; OpenAPI3.1 valid,54 paths; generated schema matches |
 | `pwsh -NoProfile -File scripts/Check-Privacy.ps1` | exit0;97 candidate paths passed |
 
-The first full API run exposed a test-harness IP collision: coarse rate-limit tests and unrelated tests could randomly share a synthetic `/24` client address. A deterministic regression was observed RED (`429` instead of `200`) with a forced collision, then GREEN after identity test clients received unique reserved fixture addresses; the full suite then passed. This changed no production auth behavior. Screenshots are synthetic and remain under ignored `.private/ui-review/t03/`. No real content/key was read, no provider or external request was made, and no push occurred. T03 local implementation commit: pending exact staged-set privacy review.
+The first full API run exposed a test-harness IP collision: coarse rate-limit tests and unrelated tests could randomly share a synthetic `/24` client address. A deterministic regression was observed RED (`429` instead of `200`) with a forced collision, then GREEN after identity test clients received unique reserved fixture addresses; the full suite then passed. This changed no production auth behavior. Screenshots are synthetic and remain under ignored `.private/ui-review/t03/`. No real content/key was read, no provider or external request was made, and no push occurred. The exact 27-file staged set passed `git diff --cached --check`, `scripts/Check-Privacy.ps1`, known credential-format scan, and path review; local implementation commit `b877651` completed.
 
 ### T04 — IN_PROGRESS
 
