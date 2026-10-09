@@ -125,3 +125,27 @@ def test_anonymous_endpoints_do_not_inherit_session_security() -> None:
     assert spec["paths"]["/health"]["get"]["security"] == []
     assert spec["paths"]["/auth/csrf"]["get"]["security"] == []
     assert spec["paths"]["/books/{slug}"]["get"]["security"] == []
+
+
+def test_identity_password_and_login_limits_match_the_contract() -> None:
+    schemas = load_spec()["components"]["schemas"]
+    expected = {
+        "LoginInput": {"login": (3, 120), "password": (12, 128)},
+        "AcceptInviteInput": {"login": (3, 120), "password": (12, 128)},
+        "ResetPasswordInput": {"new_password": (12, 128)},
+    }
+
+    for schema_name, fields in expected.items():
+        properties = schemas[schema_name]["properties"]
+        for field_name, (minimum, maximum) in fields.items():
+            assert properties[field_name]["minLength"] == minimum
+            assert properties[field_name]["maxLength"] == maximum
+
+
+def test_user_view_exposes_nullable_active_organization() -> None:
+    user_view = load_spec()["components"]["schemas"]["UserView"]
+    active_org = user_view["properties"]["active_org_id"]
+
+    assert active_org["type"] == ["string", "null"]
+    assert active_org["format"] == "uuid"
+    assert "active_org_id" in user_view["required"]

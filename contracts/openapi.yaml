@@ -4534,13 +4534,13 @@
         "properties": {
           "login": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "minLength": 3,
+            "maxLength": 120
           },
           "password": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 512
+            "minLength": 12,
+            "maxLength": 128
           }
         },
         "required": [
@@ -4559,13 +4559,13 @@
           },
           "login": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "minLength": 3,
+            "maxLength": 120
           },
           "password": {
             "type": "string",
             "minLength": 12,
-            "maxLength": 512
+            "maxLength": 128
           }
         },
         "required": [
@@ -4586,7 +4586,7 @@
           "new_password": {
             "type": "string",
             "minLength": 12,
-            "maxLength": 512
+            "maxLength": 128
           }
         },
         "required": [
@@ -4607,6 +4607,13 @@
             "minLength": 1,
             "maxLength": 200
           },
+          "active_org_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "roles": {
             "type": "array",
             "items": {
@@ -4618,6 +4625,7 @@
         "required": [
           "id",
           "display_name",
+          "active_org_id",
           "roles"
         ]
       },

@@ -1,6 +1,6 @@
 # STATUS — точка продолжения
 
-Обновлено 09.10.2026, Europe/Moscow. Стадия: **T01 PASS; следующая карточка T02**. Документационный пакет сохранён, локальный каркас T01 реализован и проверен. Подробные команды, ограничения и Git state фиксируются в `docs/IMPLEMENTATION_PROGRESS.md`.
+Обновлено 09.10.2026, Europe/Moscow. Стадия: **T01 PASS; T02 PASS; следующая карточка T03**. T02 закрыта на локальном synthetic контуре; подробные команды, ограничения и Git state фиксируются в `docs/IMPLEMENTATION_PROGRESS.md`.
 
 ## Факты
 
@@ -16,7 +16,7 @@
 | Карточки | Статус | Evidence |
 |---|---|---|
 | T01 | PASS | Bootstrap, empty migration,20 API tests, build/typecheck/Vitest/E2E, npm/pip audit, privacy and lifecycle smoke; details in IMPLEMENTATION_PROGRESS |
-| T02 | NEXT | Identity/session/CSRF tests and implementation per IMPLEMENTATION_PLAN |
+| T02 | PASS | 44 API tests (21 identity), auth E2E 3, build/lint/typecheck/privacy checks; details in IMPLEMENTATION_PROGRESS |
 | T03–T16 | NOT_STARTED | Выполнять после зависимостей из IMPLEMENTATION_PLAN |
 | DOCS_READY | PASS |17/17 обязательных файлов,4/4 original hashes,27 local links,40 eval cases, структурная проверка контрактов; PACKAGE_REVIEW |
 | TECH_READY | NOT_READY | По ACCEPTANCE требуется T01–T14, offline T15, restore/security/full user journeys; прошёл только T01 |
@@ -24,7 +24,7 @@
 | PILOT_READY | BLOCKED_EXTERNAL | Provider, content, hosting, live E2E не подтверждены |
 | PILOT_VALIDATED | NOT_STARTED | Реальные участники/результаты отсутствуют |
 
-40 synthetic eval cases и21 synthetic fragment (10 целевых,10 отвлекающих,1 adversarial) — только технические тестовые данные. Настоящие20 questions по книге ещё невозможно подготовить честно. OpenAPI T01 теперь содержит54 paths и61 operation из полной HTTP карты; бизнес-обработчики будут появляться по карточкам и пока не объявляют успех.
+40 synthetic eval cases и21 synthetic fragment (10 целевых,10 отвлекающих,1 adversarial) — только технические тестовые данные. Настоящие20 questions по книге ещё невозможно подготовить честно. OpenAPI T01 содержит54 paths и61 operation; T02 реализовала auth endpoints. Остальные бизнес-обработчики реализуются по карточкам.
 
 ## Принятые допущения
 
@@ -41,9 +41,10 @@
 | B05 | Dedicated key/model/provider, свежая цена и usage/billing/key-cap qualification | Владелец | Live paid AI | Disabled/deterministic offline, adapter/fake transport |
 | B06 | Права/политика внешней передачи фрагментов и данных читателя | Владелец/правообладатель | Любой real external content call | Local FTS, no external request |
 | B07 | Подтверждённые сроки доступа, privacy/retention участников | Владелец | Открытие реальной группы | Synthetic accounts, configurable policies |
+| B08 | Доверенная схема ingress: сохранение IP клиента и внешний distributed login rate limit | Системный администратор | Сетевой пилот/публичный auth endpoint | Локальная БД ограничивает 5 failures на login+peer IP и 100 failures на peer IP за 15 минут; forwarded headers не доверяются автоматически |
 
 Доступность настоящих секретов не проверялась через хранилища: B05 означает отсутствие разрешённой конфигурации/qualification в этом проекте, не утверждение, что у владельца нет аккаунта/ключа.
 
 ## Точная следующая операция
 
-Следующая операция — T02: заново прочитать эту точку и `docs/IMPLEMENTATION_PROGRESS.md`, затем создать `services/api/tests/test_identity.py` с названными контрактными отказами/сессиями и запустить `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_identity.py -q` для ожидаемого behavior-level RED. После этого реализовать одну FastAPI identity/session boundary и её UI/E2E. Текущий точный Git/status, blockers и локальное состояние — в `docs/IMPLEMENTATION_PROGRESS.md`. Внешние gates B01–B07 остаются открыты; локальный mock не превращать в live readiness.
+Текущий шаг — T03: проверить entitlement/access/content контракт и начать с PostgreSQL concurrency/permission red tests для одноразовой активации кода и защищённого файла. Следовать точной карточке `docs/IMPLEMENTATION_PLAN.md`; результаты и resume записывать в `docs/IMPLEMENTATION_PROGRESS.md`. B01–B08 остаются открыты; локальные synthetic fixtures не превращать в content/pilot readiness.

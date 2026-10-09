@@ -1136,6 +1136,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             display_name: string;
+            /** Format: uuid */
+            active_org_id: string | null;
             roles: string[];
         };
         BookLanding: {

@@ -1,6 +1,6 @@
 # Приёмка и пилот
 
-На 09.10.2026 готовится только пакет документации. Ни один инженерный/контентный/pilot gate ниже не считается пройденным из-за наличия планов. Evidence документы реализации создаёт Luna.
+На 09.10.2026 подготовлен пакет документации; локально завершены T01 и T02. Следующие инженерные, контентные и pilot gates подтверждаются только evidence реализации, не наличием планов.
 
 ## Уровни готовности
 
@@ -18,7 +18,7 @@ M0_LOCAL может быть готов раньше M1. M0_RELEASE дополн
 
 | ID | Проверяемый результат | Evidence |
 |---|---|---|
-| A01 | Одноразовый invite/login/logout/CSRF/session rate limit | T02 auth tests+E2E |
+| A01 | Одноразовый invite/login/logout/CSRF/session rate limit | T02: 44 API tests PASS (21 identity); auth E2E 3 PASS; миграция PostgreSQL, throttle/token/session regression cases — `docs/IMPLEMENTATION_PROGRESS.md` |
 | A02 | No entitlement → no PDF/HEAD/Range/download/media/transcript/search/citation/cache | T03,T05,T09,T14 matrix |
 | A03 | Два автора/курса/редакции изолированы, video_bundle не получает книгу | T03,T05,T08,T12 |
 | A04 | Activation гонка даёт ровно одного владельца; replay идемпотентен | T03 real PostgreSQL concurrent test |

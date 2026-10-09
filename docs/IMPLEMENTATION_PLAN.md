@@ -53,17 +53,17 @@ DoD каждой карточки = её наблюдаемый результа
 
 ## T02 — приглашение, вход, сессия
 
-**Depends:** T01. **Files:** `services/api/sokrat/modules/identity/{models,schemas,service,router}.py`, `services/api/sokrat/cli.py`, `services/api/migrations/versions/0001_identity.py`, `apps/web/app/{login,activate}/page.tsx`, `services/api/tests/test_identity.py`, `apps/web/e2e/auth.spec.ts`.
+**Depends:** T01. **Files:** `services/api/sokrat/modules/identity/{models,schemas,service,router}.py`, `services/api/sokrat/cli.py`, `services/api/migrations/versions/20261009_0002_identity.py` (preserve the existing `20261009_0001_empty.py` baseline), `apps/web/app/{login,activate}/page.tsx`, `services/api/tests/test_identity.py`, `apps/web/e2e/auth.spec.ts`.
 
 **Interfaces:** consumes Settings/DB; produces Subject/session, pre-session CSRF, login/logout/invite/reset endpoints from CONTRACTS; `python -m sokrat.cli create-admin` prompts password locally.
 
 **Test:** wrong-password generic error; invite replay fails; session rotates; logout invalidates; expired reset fails; cross-origin POST and missing CSRF denied; five failures trigger shared rate limit; author cannot grant own admin role.
 
-**Steps:** [ ] red role/session/CSRF tests; [ ] implement single backend auth + same-origin proxy; [ ] verify login E2E keyboard; [ ] safe audit.
+**Steps:** [x] red role/session/CSRF and auth-boundary tests; [x] implement single backend auth + same-origin proxy; [x] verify login/activation E2E keyboard and 360/768/1440 layouts; [x] review and harden token/session/throttle lifecycle; [x] privacy/security review.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_identity.py -q`; `npm --prefix apps/web run e2e -- e2e/auth.spec.ts`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_identity.py -q`; `npm --prefix apps/web run e2e -- e2e/auth.spec.ts`; full API regression, Ruff, Biome, TypeScript and Next build are required before PASS.
 
-**Expected/DoD:** 401/403/429 as contract, no secret in UI/storage/log, default password отсутствует, two sessions/restart persistent.
+**Expected/DoD:** 401/403/429 as contract, no secret in UI/storage/log, default password отсутствует, two sessions/restart persistent; 5 failures per login+IP and aggregate 100 per peer address in 15 minutes; stale throttle rows are removed; login/reset serialize on subject; newest one-time token supersedes earlier tokens; staging/production cookies carry Secure. Trusted ingress addressing and distributed limits remain an administrator gate before network pilot.
 
 ## T03 — права, активация и M0 читалка
 

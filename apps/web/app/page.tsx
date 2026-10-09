@@ -11,7 +11,9 @@ export default function HomePage() {
           </span>
           <span>Сократ</span>
         </a>
-        <span className="topbar-note">Учебный кабинет</span>
+        <a className="topbar-note" href="/login">
+          Войти
+        </a>
       </header>
 
       <section className="hero" id="content" aria-labelledby="page-title">
@@ -20,7 +22,7 @@ export default function HomePage() {
           <h1 id="page-title">Учиться вдумчиво</h1>
           <p className="lead">Пространство для чтения, занятий и вопросов по учебному материалу.</p>
           <p className="setup-state" role="status">
-            Локальный каркас проекта. Учебные материалы и аккаунты пока не подключены.
+            Учебные материалы пока не подключены. Доступ в кабинет выдаётся по приглашению.
           </p>
         </div>
 

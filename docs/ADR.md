@@ -1,6 +1,6 @@
 # ADR — решения 09.10.2026
 
-Базовые решения ниже приняты 09.10.2026. T01 (локальный bootstrap, минимальный UI/API, полный OpenAPI) реализован и проверен на этой рабочей станции; бизнес-модули T02–T16 ещё не проверены. Внешние разрешения этим документом не выдаются.
+Базовые решения ниже приняты 09.10.2026. T01 и T02 реализованы и проверены на этой рабочей станции; бизнес-карточки T03–T16 ещё не проверены. Внешние разрешения этим документом не выдаются.
 
 | ID | Решение и причина | Альтернатива / последствия |
 |---|---|---|
@@ -17,6 +17,7 @@
 | ADR-11 | M1 без streaming частичного ответа: POST→Job→poll→проверенный Message | Упрощает проверку цитат и unknown usage; API не обещает токены в реальном времени |
 | ADR-12 | Полный HTTP/DTO контракт в OpenAPI + полная endpoint/DTO карта в CONTRACTS | T01 создал literal contract для всей карты и генерируемую TS схему; handler реализация выполняется по карточкам и не следует из наличия YAML |
 | ADR-13 | Frontend lint/format — Biome2.5.15; E2E использует project-local Playwright cache через Node wrapper | Первоначальная ESLint цепочка содержала high advisory в транзитивной зависимости; Biome убрал её, итоговый `npm audit` чист. Chromium не устанавливается глобально: один раз загружается командой `npm --prefix apps/web run e2e:install` в игнорируемый `.cache/playwright` |
+| ADR-14 | T02 auth: сохранить утверждённый limit≤5 на login+IP и добавить shared IP cap100/15min с удалением просроченных buckets; login/reset блокируют один subject row; повторная выдача invite/reset отзывает предыдущие токены; staging и production cookies получают Secure | IP для лимита берётся из ASGI peer address, forwarded headers не угадываются. До сетевого пилота администратор должен подтвердить trusted proxy/ingress и внешний distributed-rate-limit. Новые `revoked_at` и throttle index входят в миграцию T02; поведение покрыто PostgreSQL регрессиями. |
 
 Результат T01: `Bootstrap.ps1 -Mode Synthetic`, миграция пустой PostgreSQL и20 API tests PASS; OpenAPI3.1 валиден,54 пути; Next build/typecheck/Vitest/Playwright проходят. Это подтверждает локальный каркас, не бизнес-сценарии, содержимое книги или pilot readiness.
 

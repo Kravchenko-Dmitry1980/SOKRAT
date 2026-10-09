@@ -1,0 +1,75 @@
+"""Local operational commands for the SOKRAT API."""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import sys
+
+from sqlalchemy.exc import SQLAlchemyError
+
+from .config import Settings
+from .db import DatabaseNotConfigured, create_database_engine
+from .modules.identity.service import IdentityConflict, create_first_admin
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m sokrat.cli")
+    commands = parser.add_subparsers(dest="command", required=True)
+    create_admin = commands.add_parser(
+        "create-admin",
+        help="Create the first local administrator",
+        description=(
+            "Create the first administrator in the configured SOKRAT database. "
+            "The password and confirmation are requested interactively; no default password exists."
+        ),
+    )
+    create_admin.add_argument("--login", help="Account login; prompted when omitted")
+    create_admin.add_argument("--display-name", help="Display name; prompted when omitted")
+    return parser
+
+
+def _create_admin(login: str | None, display_name: str | None) -> int:
+    login = (login if login is not None else input("Логин администратора: ")).strip()
+    display_name = (
+        display_name if display_name is not None else input("Отображаемое имя: ")
+    ).strip()
+    password = getpass.getpass("Пароль (12–128 символов): ")
+    confirmation = getpass.getpass("Повторите пароль: ")
+    if password != confirmation:
+        print("Пароли не совпадают.", file=sys.stderr)
+        return 2
+    if not 12 <= len(password) <= 128:
+        print("Пароль должен содержать от 12 до 128 символов.", file=sys.stderr)
+        return 2
+
+    engine = None
+    try:
+        engine = create_database_engine(Settings())
+        create_first_admin(engine, login, display_name, password)
+    except (DatabaseNotConfigured, IdentityConflict, SQLAlchemyError):
+        print(
+            "Не удалось создать администратора. Проверьте локальную базу, миграции "
+            "и уникальность первого администратора.",
+            file=sys.stderr,
+        )
+        return 1
+    finally:
+        if engine is not None:
+            engine.dispose()
+
+    print("Первый администратор создан.")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "create-admin":
+        return _create_admin(args.login, args.display_name)
+    parser.error("Unknown command")
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

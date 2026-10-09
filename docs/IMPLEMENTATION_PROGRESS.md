@@ -4,8 +4,8 @@ Goal: последовательно реализовать все незави�
 
 ## Preflight
 
-- Исходные четыре файла сохранены; SHA256 cover/prompts указаны в `docs/PACKAGE_REVIEW.md` и повторно проверить перед T01 commit.
-- Git branch `codex/sokrat-m0-m1`; baseline documentation commit `ebeb203`. Ветка не отправлялась; Git remote и settings не менялись. T01 changes пока local-only.
+- Исходные четыре файла (`oblogka.png`, `prompts/00_START_HERE.md`, `prompts/01_ASTRA6_MASTER_PROMPT.md`, `prompts/02_LUNA6_EXECUTION_PROMPT.md`) сохранены; повторная SHA256 сверка после T02 совпала с `docs/PACKAGE_REVIEW.md` (4/4 PASS).
+- Git branch `codex/sokrat-m0-m1`; commits: documentation baseline `ebeb203`, T01 `8ad47f2`, evidence checkpoint `874a436`. T02 exact file set staged and reviewed; local commit pending. Ветка не отправлялась; Git remote и settings не менялись.
 - `.env` создаётся Bootstrap только если отсутствует, never printed/replaced; `.private/`, `.cache/`, browser output, media, prompts и generated reports исключены. Проверять exact staged paths до каждого commit.
 - Нет доступных разрешённых book/content inputs, reviewer-approved lessons, dedicated provider config/consent, permanent HTTPS/hosting, или participant retention decisions. Synthetic-only; paid/external content off; без внешних calls.
 - PostgreSQL service/volume принадлежат только Compose project `sokrat-local`; контейнерный image закреплён digest. Последняя проверка оставила container остановленным (`exited`) и сохранила `sokrat-local_pgdata`; listeners и SOKRAT API/Web process count = 0.
@@ -36,11 +36,29 @@ Key decisions: Biome2.5.15 replaces the initially attempted ESLint dependency pa
 
 E2E first found Playwright using the machine-global browser path; fixed with `apps/web/tools/playwright.mjs` and reran successfully against the already-existing project cache. The first final-smoke attempts also exposed PowerShell object-count behavior; switched that check to Python JSON parsing, which confirmed54 runtime paths. These were verification harness issues, not application failures. No browser download occurred in this implementation pass.
 
-Full T01 exact test commands and output were run in the current workspace. Exact staged-set review, privacy/path check, credential-pattern scan, original hashes, PowerShell parser, and staged `git diff --check` passed before the local T01 implementation commit `8ad47f2` (`feat: complete SOKRAT T01 local scaffold`). A docs-only checkpoint is being recorded after that commit. Push: none.
+Full T01 exact test commands and output were run in the current workspace. Exact staged-set review, privacy/path check, credential-pattern scan, original hashes, PowerShell parser, and staged `git diff --check` passed before the local T01 implementation commit `8ad47f2` (`feat: complete SOKRAT T01 local scaffold`). Post-commit evidence/handoff is recorded in docs-only commit `874a436`. Push: none.
 
-### T02 — NEXT
+### T02 — PASS
 
-First action: read the T02 card and relevant `CONTRACTS.md`, then create `services/api/tests/test_identity.py` for wrong-password generic response, invite replay, session rotation/logout/expiry, CSRF and cross-origin rejection, shared rate limit, and role-boundary failures. Run `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_identity.py -q` for behavior-level RED before implementation. Then implement only T02's FastAPI identity/session boundary, UI and `apps/web/e2e/auth.spec.ts`, and repeat the exact card checks.
+Implemented the single FastAPI identity boundary, Argon2id login, persistent host-only sessions, CSRF pre-session, Origin enforcement, invite/activation/reset, interactive first-admin CLI, login/activation UI, and keyboard/responsive auth E2E. Migration `20261009_0002_identity.py` follows and preserves the existing empty `20261009_0001` baseline. Password changes and login serialize on the subject row; reissued invitations/reset tokens supersede earlier bearer tokens; staging/production session cookies use Secure. Login throttle stays within the approved account+IP contract, adds an aggregate 100-failure/15-minute peer-address limit, and removes expired rows during login.
+
+Regression tests were first added in `services/api/tests/test_identity.py`; the initial run exposed missing staging cookie flags, coarse address throttling/retention, token supersession, and login/reset serialization. A reset-token test fixture was corrected to use a valid synthetic 256-bit token before the final run. The initial security scan is sealed at `9f3aafc4-591c-44d4-878e-a77339b92f1b` and describes the pre-remediation snapshot: six medium findings. Five were addressed by T02 code/tests. The remaining source-address-rotation risk follows the approved account+IP contract and requires an administrator-confirmed ingress limit before any network pilot (B08); forwarded headers are not trusted by the app.
+
+| Check | Result |
+|---|---|
+| `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_identity.py -q` | exit0; **21 passed** |
+| `& .\.venv\Scripts\python.exe -m pytest services/api/tests -q` | exit0; **44 passed**, 1 Alembic `path_separator` deprecation warning |
+| Ruff check / format check (`services/api`) | exit0; all checks passed, **21 files already formatted** |
+| `npm run lint` / `npm run format:check` | exit0; Biome **18 files** clean |
+| `npm run typecheck` | exit0; `tsc --noEmit` |
+| `npm test --workspace @sokrat/web -- --run` | exit0; **2 passed** |
+| `npm run build` | exit0; Next16.4.0 generated `/`, `/activate`, `/login` |
+| `npm run e2e --workspace @sokrat/web -- e2e/auth.spec.ts` | exit0; **3 passed**, includes keyboard login and 360/768/1440 layout checks |
+| `pwsh -NoProfile -File scripts/Export-OpenApi.ps1 -Check` | exit0; OpenAPI3.1 valid, **54 paths**, generated TypeScript matches |
+| `pwsh -NoProfile -File scripts/Check-Privacy.ps1` | exit0; **81 paths** passed |
+| `git diff --check` | exit0; only Git LF→CRLF notices for tracked Windows files |
+
+The PostgreSQL tests used a unique `test_identity_*` schema and dropped only that schema. After checks, the verified `sokrat-local` database container was stopped; its pinned PostgreSQL image and `sokrat-local_pgdata` volume were verified, and no API/Web listeners remained. No `.env` content was read, no paid/provider call or external content transfer occurred. The exact 28-file T02 staged set passed path review, `git diff --cached --check`, `scripts/Check-Privacy.ps1`, and the staged credential-pattern scan. Local commit is pending. Push: none.
 
 ### T03–T16
 
@@ -48,7 +66,7 @@ NOT_STARTED. Follow dependencies and DoD in `docs/IMPLEMENTATION_PLAN.md`; after
 
 ## External blockers
 
-B01 book and rights; B02 approved course/lesson/rubric and human review; B03 media/caption rights; B04 permanent HTTPS/hosting/admin mandate; B05 dedicated provider/key/current pricing/usage qualification; B06 permission for any external content processing; B07 participant privacy/retention policy. Continue synthetic/local work; do not infer authorization from a locally available key.
+B01 book and rights; B02 approved course/lesson/rubric and human review; B03 media/caption rights; B04 permanent HTTPS/hosting/admin mandate; B05 dedicated provider/key/current pricing/usage qualification; B06 permission for any external content processing; B07 participant privacy/retention policy; B08 system administrator must confirm trusted proxy/client IP behavior and external distributed login rate limiting before network pilot. Continue synthetic/local work; do not infer authorization from a locally available key.
 
 ## Final review
 
