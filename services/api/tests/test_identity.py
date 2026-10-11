@@ -385,7 +385,8 @@ async def test_session_remains_valid_after_a_fresh_application_instance(
     assert response.json()["display_name"] == "restart-reader@example.test"
 
 
-def test_create_admin_cli_prompts_for_password_and_never_prints_it(
+@pytest.mark.asyncio
+async def test_create_admin_cli_prompts_for_password_and_never_prints_it(
     identity_schema: tuple[str, Engine, FastAPI],
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -393,7 +394,7 @@ def test_create_admin_cli_prompts_for_password_and_never_prints_it(
     _, engine, test_app = identity_schema
     from sokrat import cli
 
-    password = "cli-synthetic-password-4242"
+    password = "Sokrat8!"
     prompts = iter(["first-admin@example.test", "Первый администратор"])
     monkeypatch.setattr("builtins.input", lambda _prompt: next(prompts))
     monkeypatch.setattr(cli.getpass, "getpass", lambda _prompt: password)
@@ -410,6 +411,15 @@ def test_create_admin_cli_prompts_for_password_and_never_prints_it(
         admin = db.scalar(select(Subject).where(Subject.login == "first-admin@example.test"))
         assert admin is not None
         assert "admin" in [assignment.role for assignment in admin.assignments]
+
+    async with client_for_test_app(test_app) as client:
+        login = await post_with_csrf(
+            client,
+            "/api/v1/auth/login",
+            {"login": "first-admin@example.test", "password": password},
+        )
+    assert login.status_code == 200
+    assert login.json()["roles"] == ["admin"]
 
 
 @pytest.mark.asyncio
@@ -443,13 +453,22 @@ async def test_invitation_is_single_use_and_creates_the_invited_role(
     raw_invitation = invitation.json()["token"]
 
     async with client_for_test_app(test_app) as invitee:
+        too_short = await post_with_csrf(
+            invitee,
+            "/api/v1/auth/accept-invite",
+            {
+                "token": raw_invitation,
+                "login": "invited-reader@example.test",
+                "password": "Sokrat7",
+            },
+        )
         accepted = await post_with_csrf(
             invitee,
             "/api/v1/auth/accept-invite",
             {
                 "token": raw_invitation,
                 "login": "invited-reader@example.test",
-                "password": "invited-password-42",
+                "password": "Sokrat8!",
             },
         )
         replay = await post_with_csrf(
@@ -458,14 +477,21 @@ async def test_invitation_is_single_use_and_creates_the_invited_role(
             {
                 "token": raw_invitation,
                 "login": "invited-reader@example.test",
-                "password": "invited-password-42",
+                "password": "Sokrat8!",
             },
         )
+        invitee_login = await post_with_csrf(
+            invitee,
+            "/api/v1/auth/login",
+            {"login": "invited-reader@example.test", "password": "Sokrat8!"},
+        )
 
+    assert too_short.status_code == 422
     assert accepted.status_code == 201
     assert accepted.json()["id"] == str(target_id)
     assert accepted.json()["roles"] == ["reader"]
     assert replay.status_code == 400
+    assert invitee_login.status_code == 200
     with Session(engine) as session:
         memberships = session.scalars(
             select(Membership).where(Membership.subject_id == UUID(accepted.json()["id"]))

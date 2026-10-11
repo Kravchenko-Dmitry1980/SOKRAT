@@ -129,7 +129,7 @@ Error codes: `AUTH_REQUIRED`, `ACCESS_DENIED`, `NOT_FOUND`, `VERSION_CONFLICT`, 
 
 | DTO | Поля |
 |---|---|
-| LoginInput / AcceptInviteInput / ResetPasswordInput | login(3–120),password(12–128); invite:token,login,password; reset:token,new_password; passwords write-only |
+| LoginInput / AcceptInviteInput / ResetPasswordInput | login(3–120),password(8–128); invite:token,login,password; reset:token,new_password; passwords write-only |
 | UserView | id,display_name,active_org_id,roles[]; нет password_hash/token/session secret |
 | BookLanding | slug,title,description,author_display_name,access_state(open/invite_required/unavailable),edition_id nullable; только approved public metadata, edition_id только при актуальном `book.read` |
 | EditionManifest | edition_id,book_id,version,title,page_count,chapters[{id,title,first_page_index}],can_download,dialogue_coverage[{title,fragment_ids}],last_locator nullable |

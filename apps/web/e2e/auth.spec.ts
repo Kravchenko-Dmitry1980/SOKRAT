@@ -32,6 +32,7 @@ test("login form is keyboard operable and presents the generic sign-in error", a
 
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Войти в учебный кабинет" })).toBeVisible();
+  await expect(page.getByLabel("Пароль")).toHaveAttribute("minlength", "8");
   await page.getByLabel("Логин").fill("synthetic-reader@example.test");
   await page.getByLabel("Пароль").fill("synthetic-password-42");
   await page.getByLabel("Логин").focus();
@@ -66,6 +67,7 @@ test("activation form removes the one-time invitation from the address bar", asy
   expect(documentRequestUrl).not.toContain("synthetic-invitation-token");
   await expect(page.getByLabel("Логин")).toBeVisible();
   await expect(page.getByLabel("Пароль")).toBeVisible();
+  await expect(page.getByLabel("Пароль")).toHaveAttribute("minlength", "8");
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

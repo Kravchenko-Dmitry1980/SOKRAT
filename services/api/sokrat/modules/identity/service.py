@@ -501,7 +501,7 @@ def reset_password(db: DatabaseSession, settings: Settings, raw_token: str, pass
 
 def create_first_admin(engine, login: str, display_name: str, password: str) -> UUID:
     normalized = normalize_login(login)
-    if not 3 <= len(normalized) <= 120 or not 12 <= len(password) <= 128:
+    if not 3 <= len(normalized) <= 120 or not 8 <= len(password) <= 128:
         raise IdentityConflict("Login or password is outside the allowed length")
     with DatabaseSession(engine) as db, db.begin():
         db.execute(text("SELECT pg_advisory_xact_lock(1397704274)"))

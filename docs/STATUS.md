@@ -12,9 +12,9 @@
 | T10–T11 | PASS (offline/synthetic) | Задания, попытки, обратная связь, progress/notes и UI flows на synthetic данных. |
 | T12 | PASS (local/synthetic) | Авторская публикация, admin scope и явная передача преподавателю. |
 | T13 | PASS (technical QR only) | Private SVG/PNG QR независимо декодирован; образец `NOT_FOR_PRINT`. |
-| T14 | PARTIAL | Verify-All `a881f1aa542a4751a7057a9fbdb9ad83` PASS 14/14: API 226, Playwright 19, privacy 1,056 путей, secret/build scan 1,422 путей по freshly generated `.next`, dependency audit, synthetic backup/restore; исходная `.next` восстановлена после скана. Повторные проверки 11.10.2026: privacy 198 путей PASS, secret/build 564 кандидата PASS (с существующей `apps/web/.next`). Headed responsive E2E PASS: 10 экранов × 360/768/1440; reader/lesson/admin screenshots просмотрены под `.private/ui-review/`. CSS задаёт focus ring 3px; Windows headed Chromium возвращает 2.66667px, и тест проверяет ближайшее целое значение 3. PDF iframe остался пустым на screenshot также в headed Chromium; реальное browser PDF-rendering ещё не проверено. Внешние ingress/backlog и retention завершённого диалога остаются gates B07/B08. |
+| T14 | PARTIAL | Свежий Verify-All `4f40b799e2f64e5c90dd68582a7f859b` PASS 14/14: API 226, Playwright 19, privacy 1,070 путей, secret/build scan 1,436 путей по newly generated `.next`, dependency audit и synthetic backup/restore; прежняя `.next` восстановлена, build сохранён в `.private/reports/next-build-4f40b799e2f64e5c90dd68582a7f859b`. Headed responsive E2E PASS: 10 экранов × 360/768/1440; выбранные reader/lesson/admin screenshots просмотрены под `.private/ui-review/`. PDF iframe пуст в автоматизированных снимках; обычное browser/device PDF-rendering не подтверждено. Внешние ingress/backlog и retention завершённого диалога остаются gates B07/B08. |
 | T15 | PASS (synthetic structural only) | 40 synthetic cases; Hit@5 overall 19/20 (95%), tune 10/10, holdout 9/10 (90%); citations 27/27; out-of-corpus matches 0/5; fixed patient templates refused 5/5. См. `EVALUATION_REPORT.md`. |
-| T16 | PARTIAL | Synthetic bootstrap 11.10.2026: OpenAPI 57 paths, миграции и API suite `226 passed, 93 warnings`; API health, web и `/login` отвечают HTTP 200. Локальная форма входа открыта в Codex IAB, provider принудительно выключен на уровне процесса. Владелец ещё не выполнил ручной вход; полный путь `access → book → context → source → exercise → state → author` и сверка F01–F12 остаются pending. |
+| T16 | PARTIAL | Synthetic bootstrap и свежий Verify-All `4f40b799e2f64e5c90dd68582a7f859b` прошли; API 226, auth E2E входит в общие 19 E2E, OpenAPI 57 paths, API health и web/login HTTP 200. Loopback перезапущен receipt `20261011T155754Z-891b009b`; безопасные runtime settings: provider disabled, paid AI false, external content false. Владелец создал первого администратора через CLI и выполнил одну ручную попытку входа; UI показал общий `AUTH_REQUIRED` / «Неверный логин или пароль», не различающий причину. Пароль не читался и не записывался; автоматических повторов не было. Ручной вход, полный путь `access → book → context → source → exercise → state → author` и сверка F01–F12 pending. |
 
 | Readiness gate | Status | Reason |
 |---|---|---|
@@ -49,9 +49,10 @@
 
 ## Следующие действия
 
-1. Выполнить ручной вход владельца в уже открытую вкладку Codex IAB `http://127.0.0.1:3100/login`, затем пройти T16 путь. Сейчас API/web слушают только `127.0.0.1:8100/3100`; проектная DB — `127.0.0.1:55432`. Provider/paid/external временно выключены в процессах.
-2. Сверить F01–F12 с итогом walkthrough и записать только фактически пройденные шаги.
-3. Держать B01–B08 как внешние gates; T14 остаётся PARTIAL из-за ingress/retention qualification и непроверенного отображения PDF в обычном браузере.
-4. Не тюнить retrieval по просмотренному holdout; если будущая итерация меняет ranking/gate, создать новую версию tune и свежий независимый holdout.
+1. Если владелец помнит точную пару, вручную очистить поля/автозаполнение на `http://127.0.0.1:3100/login` и попробовать её один раз; проверить раскладку и Caps Lock. Пароль не присылать. При новом отказе прекратить попытки и отдельно определить безопасное восстановление доступа; `/activate` предназначена только для приглашения.
+2. После подтверждённого входа пройти T16 путь `access → book → context → source → exercise → state → author`.
+3. Сверить F01–F12 с итогом walkthrough и записать только фактически пройденные шаги.
+4. Держать B01–B08 как внешние gates; T14 остаётся PARTIAL из-за ingress/retention qualification и непроверенного отображения PDF в обычном браузере.
+5. Не тюнить retrieval по просмотренному holdout; если будущая итерация меняет ranking/gate, создать новую версию tune и свежий независимый holdout.
 
 Точные команды, отчёты и ограничения — в `HANDOFF_LUNA.md`, `LOCAL_TEST_REPORT.md` и `FINAL_ACCEPTANCE.md`.

@@ -13,18 +13,18 @@ class StrictModel(BaseModel):
 
 class LoginInput(StrictModel):
     login: str = Field(min_length=3, max_length=120)
-    password: str = Field(min_length=12, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class AcceptInviteInput(StrictModel):
     token: str = Field(min_length=32, max_length=512)
     login: str = Field(min_length=3, max_length=120)
-    password: str = Field(min_length=12, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class ResetPasswordInput(StrictModel):
     token: str = Field(min_length=32, max_length=512)
-    new_password: str = Field(min_length=12, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
 
 
 class InvitationInput(StrictModel):

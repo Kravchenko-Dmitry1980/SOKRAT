@@ -6,7 +6,7 @@
 
 Команда: `pwsh -NoProfile -File scripts/Verify-All.ps1 -Mode Synthetic`.
 
-Последний прогон после visual-regression fix: **PASS**, run ID `a881f1aa542a4751a7057a9fbdb9ad83`; отчёт [verify JSON](../.private/reports/verify-a881f1aa542a4751a7057a9fbdb9ad83.json). Все 14 шагов завершились с `exit_code=0`; `synthetic_only: true`. Это подтверждает только локальную synthetic конфигурацию.
+Последний прогон после согласования политики пароля 8–128: **PASS**, run ID `4f40b799e2f64e5c90dd68582a7f859b`; отчёт [verify JSON](../.private/reports/verify-4f40b799e2f64e5c90dd68582a7f859b.json). Все 14 шагов завершились с `exit_code=0`; `synthetic_only: true`. Это подтверждает только локальную synthetic конфигурацию.
 
 | Проверка | Что подтверждает | Ограничение |
 |---|---|---|
@@ -20,9 +20,9 @@
 | Dependency audit | npm/pip advisory status на момент прогона | Не является постоянным мониторингом и не квалифицирует production SBOM |
 | Synthetic backup + restore | DB dump и synthetic file artifact восстановлены/сверены в отдельном контуре | Не production restore, RTO/RPO, retention или disaster recovery |
 
-Итоги run `a881f1aa542a4751a7057a9fbdb9ad83`: 226 API tests passed (93 Alembic deprecation warnings); Ruff check/format pass; Biome lint/format pass (43 files); TypeScript pass; Vitest 2/2; Next production build pass; Playwright E2E 19/19; privacy path check 1,056 candidate paths; secret/build scan 1,422 candidate paths; npm/pip advisory audit pass (no high/critical npm advisory or pip-audit finding; local `sokrat-api` is not on PyPI); synthetic database and file-artifact backup/restore pass. Все 14 runner steps имели `status=PASS`, `exit_code=0`.
+Итоги run `4f40b799e2f64e5c90dd68582a7f859b`: 226 API tests passed (93 Alembic deprecation warnings); Ruff check/format pass; Biome lint/format pass (43 files); TypeScript pass; Vitest 2/2; Next production build pass; Playwright E2E 19/19; privacy path check 1,070 candidate paths; secret/build scan 1,436 candidate paths; npm/pip advisory audit pass (no high/critical npm advisory or pip-audit finding; local `sokrat-api` is not on PyPI); synthetic database and file-artifact backup/restore pass. Все 14 runner steps имели `status=PASS`, `exit_code=0`.
 
-`preserved_preexisting_next: true`: существующая `apps/web/.next` сохранена; новая сборка записана в `.private/reports/next-build-a881f1aa542a4751a7057a9fbdb9ad83`. Secret/build scan прошёл на 1,422 candidate paths во время временного перемещения прежней сборки. Команда OpenAPI check прошла отдельно: OpenAPI 3.1 valid, 57 paths, generated TypeScript schema matches. Offline synthetic evaluation прошла отдельно: 3 tests; Hit@5 19/20 overall, 9/10 holdout; semantic/live model remains NOT_RUN.
+`preserved_preexisting_next_build: true`: существующая `apps/web/.next` сохранена; новая сборка записана в `.private/reports/next-build-4f40b799e2f64e5c90dd68582a7f859b`. Secret/build scan прошёл на 1,436 candidate paths во время временного перемещения прежней сборки. Команда OpenAPI check прошла отдельно: OpenAPI 3.1 valid, 57 paths, generated TypeScript schema matches. Offline synthetic evaluation прошла отдельно: 3 tests; Hit@5 19/20 overall, 9/10 holdout; semantic/live model remains NOT_RUN.
 
 После последнего прежнего diff review добавлены четыре узкие защиты: current author-membership на assignment/inbox; org-scope на entitlement replay; отказ report writers при `.private`/`reports` reparse points; синхронная UI-блокировка второго submit до первого `await`. Целевые red/green API checks прошли 6/6; Playwright double-submit regression — 1/1. Эти проверки входят в текущие 226 API и 19 E2E тестов полного runner.
 
@@ -66,7 +66,7 @@ Codex Security scan `4ccadd09-7b1c-4f35-8c34-a537cacbeb12` completed for snapsho
 
 Исторические Codex Security scans описывают только свои зафиксированные snapshots и не квалифицируют другие состояния дерева. Semantic review хранится отдельно от автоматического Verify-All отчёта; после новых изменений кода используйте scan, относящийся к актуальному diff.
 
-Not completed by these automated checks: full manual authenticated journey; F01–F12 row-by-row reconciliation; real content/clinical review; live provider/paid spend; production hosting/HTTPS; print/paper scan; real pilot.
+Not completed by these automated checks: full manual authenticated journey; F01–F12 row-by-row reconciliation; real content/clinical review; live provider/paid spend; production hosting/HTTPS; print/paper scan; real pilot. The owner created the first administrator and made one manual sign-in attempt; the UI returned the generic `AUTH_REQUIRED` message. This does not identify whether the login or password was wrong. No credential was inspected or stored. Only the owner can perform a further manual attempt; guessing must stop if the exact password is not known.
 
 ## Итог
 

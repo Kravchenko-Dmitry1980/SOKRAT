@@ -145,9 +145,9 @@ def test_anonymous_endpoints_do_not_inherit_session_security() -> None:
 def test_identity_password_and_login_limits_match_the_contract() -> None:
     schemas = load_spec()["components"]["schemas"]
     expected = {
-        "LoginInput": {"login": (3, 120), "password": (12, 128)},
-        "AcceptInviteInput": {"login": (3, 120), "password": (12, 128)},
-        "ResetPasswordInput": {"new_password": (12, 128)},
+        "LoginInput": {"login": (3, 120), "password": (8, 128)},
+        "AcceptInviteInput": {"login": (3, 120), "password": (8, 128)},
+        "ResetPasswordInput": {"new_password": (8, 128)},
     }
 
     for schema_name, fields in expected.items():

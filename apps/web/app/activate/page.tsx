@@ -90,13 +90,13 @@ export default function ActivatePage() {
                   name="password"
                   type="password"
                   autoComplete="new-password"
-                  minLength={12}
+                  minLength={8}
                   maxLength={128}
                   required
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                 />
-                <span className="auth-hint">От 12 до 128 символов.</span>
+                <span className="auth-hint">От 8 до 128 символов.</span>
               </div>
               {error ? (
                 <p className="auth-error" role="alert">

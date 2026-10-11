@@ -41,13 +41,13 @@ def _create_admin(login: str | None, display_name: str | None) -> int:
     display_name = (
         display_name if display_name is not None else input("Отображаемое имя: ")
     ).strip()
-    password = getpass.getpass("Пароль (12–128 символов): ")
+    password = getpass.getpass("Пароль (8–128 символов): ")
     confirmation = getpass.getpass("Повторите пароль: ")
     if password != confirmation:
         print("Пароли не совпадают.", file=sys.stderr)
         return 2
-    if not 12 <= len(password) <= 128:
-        print("Пароль должен содержать от 12 до 128 символов.", file=sys.stderr)
+    if not 8 <= len(password) <= 128:
+        print("Пароль должен содержать от 8 до 128 символов.", file=sys.stderr)
         return 2
 
     engine = None

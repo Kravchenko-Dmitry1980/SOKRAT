@@ -68,7 +68,7 @@ export default function LoginPage() {
                 name="password"
                 type="password"
                 autoComplete="current-password"
-                minLength={12}
+                minLength={8}
                 maxLength={128}
                 required
                 value={password}
