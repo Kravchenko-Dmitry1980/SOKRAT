@@ -179,7 +179,7 @@ test("Socrates stores questions, shows verified sources, and fits phone/tablet/d
   await expect(page.getByText(quote)).toBeVisible();
   await page.getByRole("button", { name: "Показать источник" }).click();
   await expect(page.getByRole("heading", { name: "Synthetic source" })).toBeVisible();
-  await expect(page.locator("iframe")).toHaveAttribute("src", /#page=5$/);
+  await expect(page.locator("iframe")).toHaveAttribute("src", /#page=5&view=FitH$/);
 
   await page.getByRole("button", { name: "Спросить об этом фрагменте" }).click();
   await page.getByLabel("Ваш вопрос").fill("Что важно в этом источнике?");

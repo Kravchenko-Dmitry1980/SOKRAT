@@ -218,6 +218,7 @@ test("author review and publication are separate versioned actions; only explici
   currentUserId = ownerId;
   await page.reload();
   await page.getByRole("button", { name: "Опубликовать проверенную редакцию" }).click();
+  await expect(page.getByText("Утверждённая редакция опубликована.")).toBeVisible();
   expect(publishBody).toEqual({ expected_version: 3 });
   expect(conversationRequests).toEqual([]);
 

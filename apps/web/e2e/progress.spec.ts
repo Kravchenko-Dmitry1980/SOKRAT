@@ -111,7 +111,7 @@ test("resume and save a book position only after server acknowledgement", async 
   await expect(page.getByRole("heading", { name: "Synthetic progress book" })).toBeVisible();
   const pageInput = page.getByRole("spinbutton", { name: "Страница PDF" });
   await expect(pageInput).toHaveValue("2");
-  await expect(page.locator("iframe")).toHaveAttribute("src", /#page=2$/);
+  await expect(page.locator("iframe")).toHaveAttribute("src", /#page=2&view=FitH$/);
   await pageInput.fill("3");
   await page.getByRole("button", { name: "Сохранить позицию" }).click();
   await expect(page.getByRole("status")).toContainText("Позиция сохранена на сервере: страница 3.");

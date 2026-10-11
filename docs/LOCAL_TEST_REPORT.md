@@ -6,7 +6,7 @@
 
 Команда: `pwsh -NoProfile -File scripts/Verify-All.ps1 -Mode Synthetic`.
 
-Последний прогон после согласования политики пароля 8–128: **PASS**, run ID `4f40b799e2f64e5c90dd68582a7f859b`; отчёт [verify JSON](../.private/reports/verify-4f40b799e2f64e5c90dd68582a7f859b.json). Все 14 шагов завершились с `exit_code=0`; `synthetic_only: true`. Это подтверждает только локальную synthetic конфигурацию.
+Последний прогон после reader/recovery fixes и E2E stabilization: **PASS**, run ID `8d07163458f149e3bb6748c73f8deddc`; отчёт [verify JSON](../.private/reports/verify-8d07163458f149e3bb6748c73f8deddc.json). Все 14 шагов завершились с `exit_code=0`; `synthetic_only: true`. Это подтверждает только локальную synthetic конфигурацию.
 
 | Проверка | Что подтверждает | Ограничение |
 |---|---|---|
@@ -20,11 +20,12 @@
 | Dependency audit | npm/pip advisory status на момент прогона | Не является постоянным мониторингом и не квалифицирует production SBOM |
 | Synthetic backup + restore | DB dump и synthetic file artifact восстановлены/сверены в отдельном контуре | Не production restore, RTO/RPO, retention или disaster recovery |
 
-Итоги run `4f40b799e2f64e5c90dd68582a7f859b`: 226 API tests passed (93 Alembic deprecation warnings); Ruff check/format pass; Biome lint/format pass (43 files); TypeScript pass; Vitest 2/2; Next production build pass; Playwright E2E 19/19; privacy path check 1,070 candidate paths; secret/build scan 1,436 candidate paths; npm/pip advisory audit pass (no high/critical npm advisory or pip-audit finding; local `sokrat-api` is not on PyPI); synthetic database and file-artifact backup/restore pass. Все 14 runner steps имели `status=PASS`, `exit_code=0`.
+Итоги run `8d07163458f149e3bb6748c73f8deddc`: 231 API tests passed (93 Alembic deprecation warnings); Ruff check/format pass; Biome lint/format pass (43 files); TypeScript pass; Vitest 2/2; Next production build pass; Playwright E2E 19/19; privacy path check 1,052 candidate paths; secret/build scan 1,418 candidate paths; npm/pip advisory audit pass (no high/critical npm advisory or pip-audit finding; local `sokrat-api` is not on PyPI); synthetic database and file-artifact backup/restore pass. Все 14 runner steps имели `status=PASS`, `exit_code=0`.
 
-`preserved_preexisting_next_build: true`: существующая `apps/web/.next` сохранена; новая сборка записана в `.private/reports/next-build-4f40b799e2f64e5c90dd68582a7f859b`. Secret/build scan прошёл на 1,436 candidate paths во время временного перемещения прежней сборки. Команда OpenAPI check прошла отдельно: OpenAPI 3.1 valid, 57 paths, generated TypeScript schema matches. Offline synthetic evaluation прошла отдельно: 3 tests; Hit@5 19/20 overall, 9/10 holdout; semantic/live model remains NOT_RUN.
+`preserved_preexisting_next_build: true`: исходная `apps/web/.next` сохранена; новая сборка записана в `.private/reports/next-build-8d07163458f149e3bb6748c73f8deddc`. Secret/build scan прошёл на 1,418 candidate paths во время временного перемещения прежней сборки. OpenAPI check прошёл отдельно: OpenAPI 3.1 valid, 57 paths, generated TypeScript schema matches. Offline synthetic evaluation: 3 tests; Hit@5 19/20 overall, 9/10 holdout; semantic/live model remains NOT_RUN.
 
-После последнего прежнего diff review добавлены четыре узкие защиты: current author-membership на assignment/inbox; org-scope на entitlement replay; отказ report writers при `.private`/`reports` reparse points; синхронная UI-блокировка второго submit до первого `await`. Целевые red/green API checks прошли 6/6; Playwright double-submit regression — 1/1. Эти проверки входят в текущие 226 API и 19 E2E тестов полного runner.
+После последнего прежнего diff review добавлены четыре узкие защиты: current author-membership на assignment/inbox; org-scope на entitlement replay; отказ report writers при `.private`/`reports` reparse points; синхронная UI-блокировка второго submit до первого `await`. Целевые red/green API checks прошли 6/6; Playwright double-submit regression — 1/1. Эти проверки входят в текущие 231 API и 19 E2E тестов полного runner.
+
 
 Latest synthetic restore checksum matched: `d3cd026c1e9d87e631534df903b3e7411692342ef4068d9eb8cbbb45659291a2`. Redacted restore report: `.private/reports/restore-32a71924e4d34b0da93c17983c235fd4.json`.
 
@@ -66,7 +67,7 @@ Codex Security scan `4ccadd09-7b1c-4f35-8c34-a537cacbeb12` completed for snapsho
 
 Исторические Codex Security scans описывают только свои зафиксированные snapshots и не квалифицируют другие состояния дерева. Semantic review хранится отдельно от автоматического Verify-All отчёта; после новых изменений кода используйте scan, относящийся к актуальному diff.
 
-Not completed by these automated checks: full manual authenticated journey; F01–F12 row-by-row reconciliation; real content/clinical review; live provider/paid spend; production hosting/HTTPS; print/paper scan; real pilot. The owner created the first administrator and made one manual sign-in attempt; the UI returned the generic `AUTH_REQUIRED` message. This does not identify whether the login or password was wrong. No credential was inspected or stored. Only the owner can perform a further manual attempt; guessing must stop if the exact password is not known.
+Not completed by these automated checks: full owner-led authenticated journey; F01–F12 row-by-row reconciliation; real content/clinical review; live provider/paid spend; production hosting/HTTPS; print/paper scan; real pilot. The user-authorized local test sign-in reached the receipt-managed API twice and returned generic `AUTH_REQUIRED`. A secret-safe CLI-side diagnostic confirmed the current CLI-selected DB identity and verifier, but why the active API rejected the request is unresolved. No credential value, hash, or cookie was printed or persisted. Do not retry or reset until the API database/request path is reconciled.
 
 ## Focused verification after reader/recovery changes — 2026-10-11
 
@@ -78,7 +79,7 @@ Fresh commands in this update:
 - Targeted synthetic reader Playwright spec — **2 passed** against the already-running localhost server using a temporary config with `reuseExistingServer: true`. It confirmed the protected same-origin file request and `#page=1&view=FitH`; six screenshots are in `.private/ui-review/reader-recheck-3dc47e92551048be8afbb53b85702054/`. The headless screenshots show an empty native PDF frame and do not qualify PDF rasterization; the separate installed Chrome/Edge synthetic visual check above is the rendering evidence.
 - `Check-Privacy.ps1` — **198 paths passed**; `Scan-Secrets.ps1` — **564 candidate paths passed**, with values suppressed; `git diff --check` — **PASS** after source and documentation changes.
 
-The full Verify-All runner and broad Playwright suite were not rerun in this update. The owner-facing web service still holds ports 3100/8100, the repository Playwright config uses `reuseExistingServer: false`, and Verify-All stops/restarts receipt-managed services; the interactive local admin-reset command remains active for the owner. T16 still requires the owner to finish that command, sign in manually, walk through `access → book → context → source → exercise → state → author`, and reconcile F01–F12. No password was inspected or stored.
+At the earlier focused checkpoint the full runner had not yet been rerun; subsequent Verify-All `8d07163458f149e3bb6748c73f8deddc` passed 14/14 and included the broad Playwright suite. After the report updates, Check-Privacy passed 198 paths and Scan-Secrets passed 564 candidate paths (values suppressed). The owner-facing services remain receipt-managed on ports 3100/8100. T16 still requires resolving the login 401, then an owner-led `access → book → context → source → exercise → state → author` walkthrough and F01–F12 reconciliation. No credential value, hash, or cookie was recorded.
 
 ## Итог
 
