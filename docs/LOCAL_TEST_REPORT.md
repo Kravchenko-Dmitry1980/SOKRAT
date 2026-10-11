@@ -44,7 +44,7 @@ Full evaluation narrative: `docs/EVALUATION_REPORT.md`. Aggregate JSON only: `.p
 
 ## Visual evidence and NOT_RUN items
 
-The headed automated visual spec captured 10 synthetic screens at three widths (30 PNG files) under ignored `.private/ui-review/t14-*/`. Reader 360px, lesson 1440px, and admin 768px screenshots were viewed. Synthetic labels and honest unavailable/error states are visible. The stylesheet declares a 3px focus outline; headed Chromium on this Windows environment reports 2.66667px, reproduced on a clean page, so the assertion checks the nearest whole pixel. The embedded PDF frame is blank in both headless and headed screenshots; rendering in a normal browser/device remains NOT_RUN. The audio fixture uses `preload="none"`; native metadata remains unloaded until playback, while the UI displays the duration from its manifest.
+The headed automated visual spec captured 10 synthetic screens at three widths (30 PNG files) under ignored `.private/ui-review/t14-*/`. Reader 360px, lesson 1440px, and admin 768px screenshots were viewed. Synthetic labels and honest unavailable/error states are visible. The stylesheet declares a 3px focus outline; headed Chromium on this Windows environment reports 2.66667px, reproduced on a clean page, so the assertion checks the nearest whole pixel. The earlier headed/headless screenshots showed a blank embedded PDF frame; after the `view=FitH` adjustment, a separate visual check rendered a synthetic one-page PDF in installed Chrome and Edge at 360/768/1440. Real book and production/device rendering remain NOT_RUN. The audio fixture uses `preload="none"`; native metadata remains unloaded until playback, while the UI displays the duration from its manifest.
 
 The previous Codex Security diff snapshot `a03ddef1-1941-430a-a3b8-39cb1704fe04` captured the pre-fix tree at checkpoint `800fffa` and reported a CWE-400 request-body cap bypass for non-JSON content types. Synthetic red/green regression evidence: before the fix, two parameterized ASGI cases returned 204 instead of the configured 413; after the fix, those consumed-body cases return 413 and the downstream 204 is absent. The middleware applies the 256 KiB API-body cap regardless of content type when the body is consumed, and reserves the 101 MiB cap for multipart requests to `POST /api/v1/author/assets`. Focused import/security tests passed 22/22; the full API suite passed 214/214.
 
@@ -67,6 +67,18 @@ Codex Security scan `4ccadd09-7b1c-4f35-8c34-a537cacbeb12` completed for snapsho
 Исторические Codex Security scans описывают только свои зафиксированные snapshots и не квалифицируют другие состояния дерева. Semantic review хранится отдельно от автоматического Verify-All отчёта; после новых изменений кода используйте scan, относящийся к актуальному diff.
 
 Not completed by these automated checks: full manual authenticated journey; F01–F12 row-by-row reconciliation; real content/clinical review; live provider/paid spend; production hosting/HTTPS; print/paper scan; real pilot. The owner created the first administrator and made one manual sign-in attempt; the UI returned the generic `AUTH_REQUIRED` message. This does not identify whether the login or password was wrong. No credential was inspected or stored. Only the owner can perform a further manual attempt; guessing must stop if the exact password is not known.
+
+## Focused verification after reader/recovery changes — 2026-10-11
+
+Fresh commands in this update:
+
+- `& '..\\..\\.venv\\Scripts\\python.exe' -m pytest tests/test_identity.py tests/test_identity_cli.py -q` from `services/api` — **30 passed**, one Alembic configuration deprecation warning.
+- Ruff check and format check on the four changed Python files — **PASS**.
+- `npm run typecheck` — **PASS**; `npm test` — **1 file, 2 tests passed**; `npm run lint` and `npm run format:check` — **43 files checked, no fixes/errors**.
+- Targeted synthetic reader Playwright spec — **2 passed** against the already-running localhost server using a temporary config with `reuseExistingServer: true`. It confirmed the protected same-origin file request and `#page=1&view=FitH`; six screenshots are in `.private/ui-review/reader-recheck-3dc47e92551048be8afbb53b85702054/`. The headless screenshots show an empty native PDF frame and do not qualify PDF rasterization; the separate installed Chrome/Edge synthetic visual check above is the rendering evidence.
+- `Check-Privacy.ps1` — **198 paths passed**; `Scan-Secrets.ps1` — **564 candidate paths passed**, with values suppressed; `git diff --check` — **PASS** after source and documentation changes.
+
+The full Verify-All runner and broad Playwright suite were not rerun in this update. The owner-facing web service still holds ports 3100/8100, the repository Playwright config uses `reuseExistingServer: false`, and Verify-All stops/restarts receipt-managed services; the interactive local admin-reset command remains active for the owner. T16 still requires the owner to finish that command, sign in manually, walk through `access → book → context → source → exercise → state → author`, and reconcile F01–F12. No password was inspected or stored.
 
 ## Итог
 

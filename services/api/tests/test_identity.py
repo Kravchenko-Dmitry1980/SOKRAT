@@ -423,6 +423,81 @@ async def test_create_admin_cli_prompts_for_password_and_never_prints_it(
 
 
 @pytest.mark.asyncio
+async def test_reset_admin_password_cli_is_local_interactive_and_revokes_old_credentials(
+    identity_schema: tuple[str, Engine, FastAPI],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, engine, test_app = identity_schema
+    from sokrat import cli
+
+    login_value = f"first-admin-reset-{uuid4().hex[:8]}@example.test"
+    admin = seed_subject(engine, login_value, role="admin")
+    now = datetime.now(UTC)
+    with Session(engine) as db:
+        db.add(
+            LoginSession(
+                subject_id=admin.id,
+                token_hash="a" * 64,
+                created_at=now,
+                last_seen_at=now,
+                expires_at=now + timedelta(days=1),
+            )
+        )
+        db.add(
+            ResetToken(
+                subject_id=admin.id,
+                token_hash="b" * 64,
+                created_at=now,
+                expires_at=now + timedelta(minutes=30),
+            )
+        )
+        db.commit()
+
+    password = "Sokrat-new8!"
+    prompts = iter([f"  {login_value}  "])
+    password_prompts = iter([password, password])
+    settings = test_app.state.settings.model_copy(update={"app_env": "development"})
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(prompts))
+    monkeypatch.setattr(cli.getpass, "getpass", lambda _prompt: next(password_prompts))
+    monkeypatch.setattr(cli, "Settings", lambda: settings)
+    monkeypatch.setattr(cli, "create_database_engine", lambda _settings: engine)
+    monkeypatch.setattr(cli.sys, "stdin", type("Terminal", (), {"isatty": lambda _self: True})())
+
+    result = cli.main(["reset-admin-password"])
+    captured = capsys.readouterr()
+
+    assert result == 0
+    assert password not in captured.out
+    assert password not in captured.err
+    with Session(engine) as db:
+        subject = db.scalar(select(Subject).where(Subject.login == login_value))
+        assert subject is not None
+        assert subject.is_active
+        assert "admin" in [assignment.role for assignment in subject.assignments]
+        sessions = db.scalars(select(LoginSession).where(LoginSession.subject_id == admin.id)).all()
+        reset_tokens = db.scalars(select(ResetToken).where(ResetToken.subject_id == admin.id)).all()
+        assert sessions and all(session.revoked_at is not None for session in sessions)
+        assert reset_tokens and all(token.revoked_at is not None for token in reset_tokens)
+
+    async with client_for_test_app(test_app) as client:
+        old_password = await post_with_csrf(
+            client,
+            "/api/v1/auth/login",
+            {"login": login_value, "password": TEST_PASSWORD},
+        )
+        new_password = await post_with_csrf(
+            client,
+            "/api/v1/auth/login",
+            {"login": login_value, "password": password},
+        )
+
+    assert old_password.status_code == 401
+    assert new_password.status_code == 200
+    assert new_password.json()["roles"] == ["admin"]
+
+
+@pytest.mark.asyncio
 async def test_invitation_is_single_use_and_creates_the_invited_role(
     identity_schema: tuple[str, Engine, FastAPI],
 ) -> None:

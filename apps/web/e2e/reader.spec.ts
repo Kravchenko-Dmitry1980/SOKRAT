@@ -130,11 +130,18 @@ test("reader loads a protected manifest and requests its file through the same o
   });
   await page.route(`**/api/v1/editions/${editionId}/file`, async (route) => {
     fileRequested = true;
+    const pdf = syntheticPdf();
     await route.fulfill({
       status: 200,
       contentType: "application/pdf",
-      headers: { "Cache-Control": "private, no-store" },
-      body: syntheticPdf(),
+      headers: {
+        "Cache-Control": "private, no-store",
+        "Content-Disposition": 'inline; filename="book.pdf"',
+        "Content-Length": String(Buffer.byteLength(pdf, "ascii")),
+        Vary: "Cookie",
+        "X-Content-Type-Options": "nosniff",
+      },
+      body: pdf,
     });
   });
 
@@ -146,6 +153,10 @@ test("reader loads a protected manifest and requests its file through the same o
   await expect(page.getByRole("link", { name: "Скачать PDF" })).toHaveCount(0);
   await expect(page.locator("iframe[title='Книга: Synthetic reader preview']")).toBeVisible();
   await expect.poll(() => fileRequested).toBe(true);
+  await expect(page.locator("iframe[title='Книга: Synthetic reader preview']")).toHaveAttribute(
+    "src",
+    `/api/v1/editions/${editionId}/file#page=1&view=FitH`,
+  );
   const screenshotDirectory = resolve(process.cwd(), "../../.private/ui-review/t03");
   await mkdir(screenshotDirectory, { recursive: true });
   for (const width of [360, 768, 1440]) {

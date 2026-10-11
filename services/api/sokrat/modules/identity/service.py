@@ -523,3 +523,43 @@ def create_first_admin(engine, login: str, display_name: str, password: str) -> 
         db.flush()
         subject_id = subject.id
     return subject_id
+
+
+def reset_admin_password(engine, login: str, password: str) -> UUID:
+    """Reset one active admin's password and invalidate its existing credentials."""
+    normalized = normalize_login(login)
+    if not 3 <= len(normalized) <= 120 or not 8 <= len(password) <= 128:
+        raise IdentityConflict("Login or password is outside the allowed length")
+
+    now = utc_now()
+    admin_subject_ids = select(RoleAssignment.subject_id).where(RoleAssignment.role == "admin")
+    with DatabaseSession(engine) as db, db.begin():
+        subject = db.scalar(
+            select(Subject)
+            .where(
+                Subject.login == normalized,
+                Subject.is_active.is_(True),
+                Subject.id.in_(admin_subject_ids),
+            )
+            .with_for_update()
+        )
+        if subject is None:
+            raise IdentityConflict("No active administrator matches this login")
+
+        subject.password_hash = hash_password(password)
+        db.execute(
+            update(LoginSession)
+            .where(LoginSession.subject_id == subject.id, LoginSession.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        db.execute(
+            update(ResetToken)
+            .where(
+                ResetToken.subject_id == subject.id,
+                ResetToken.used_at.is_(None),
+                ResetToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+        subject_id = subject.id
+    return subject_id

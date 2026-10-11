@@ -36,7 +36,7 @@ M0_LOCAL может быть готов раньше M1. M0_RELEASE дополн
 | A16 | Build/types/lint/tests/secret scan/dependency audit реально запущены | T14 свежий synthetic runner report; semantic security review хранится отдельным Codex Security artifact и не заменяет ручной T16 walkthrough |
 | A17 | Backup DB+files restored в отдельный контур с hashes | T14 synthetic backup/restore report; см. `docs/LOCAL_TEST_REPORT.md` |
 | A18 | QR SVG/PNG independently decoded exact URL, transition, physical sample | T13 automated + human print record |
-| A19 | UI360/768/1440, keyboard/focus/captions/reduced motion/contrast | Automated T14 screenshot matrix: 10 screens × 3 widths; focused visual review recorded. PDF iframe is blank in headless Chromium; no PDF rasterization claim. |
+| A19 | UI360/768/1440, keyboard/focus/captions/reduced motion/contrast | Automated T14 screenshot matrix: 10 screens × 3 widths; focused visual review recorded. Synthetic PDF rendered in installed Chrome and Edge at 360/768/1440 with fit-to-width; this does not qualify real-book or production viewing. |
 | A20 | End-to-end F01–F12 и runbook воспроизводимы | Partial: automated fixture journeys exist; full manual authenticated walkthrough and final comparison remain open in T16. |
 
 Доказательства с настоящим содержимым/личными данными только `.private/reports/`. В технический отчёт входят количества/идентификаторы тестов и redacted сведения, не цитаты/credentials. При неработающем инструменте писать NOT_RUN/BLOCKED с причиной, не PASS.

@@ -227,7 +227,7 @@ export default function ReadEditionPage() {
             <div className="reader-frame-wrap">
               <iframe
                 className="reader-frame"
-                src={`/api/v1/editions/${manifest.edition_id}/file${pdfPage ? `#page=${pdfPage}` : ""}`}
+                src={`/api/v1/editions/${manifest.edition_id}/file#page=${pdfPage ?? 1}&view=FitH`}
                 title={`Книга: ${manifest.title}`}
               />
             </div>
