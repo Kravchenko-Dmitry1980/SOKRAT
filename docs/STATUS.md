@@ -26,7 +26,7 @@
 
 ## Current repository facts
 
-- Branch `codex/sokrat-m0-m1`; M0/M1 implementation and evidence are recorded in a local commit. Public remote remains read-only; no push/PR/release/Pages action was made.
+- Branch `codex/sokrat-m0-m1`; M0/M1 implementation and evidence are recorded in local commit `fa7ebe3`. Public remote remains read-only; no push/PR/release/Pages action was made.
 - The source cover `oblogka.png` and original prompt files remain preserved and excluded from publication. Book/derivatives, recordings, keys, participant data, reports and screenshots stay under `.private/` or server-private storage.
 - No paid provider call or external content transfer was made. `polza` is not qualified live. Mock/deterministic and synthetic tests are not live-provider evidence.
 - Global monthly limit remains 1,000 ₽, warning 800 ₽, operational stop 900 ₽, Europe/Moscow, maximum two paid concurrent calls. Unknown usage/price blocks dispatch.
