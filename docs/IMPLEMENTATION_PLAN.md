@@ -257,7 +257,7 @@ DoD каждой карточки = её наблюдаемый результа
 
 **Expected/DoD:** all independently feasible tasks complete, external features explicitly blocked instead of mocked success, reproducible launch/demo/stop, no unsolicited publication. Real pilot only after owner confirms content/provider/access/hosting and actual E2E. PILOT_VALIDATED requires later human outcomes.
 
-**Текущий статус:** PARTIAL. Свежий Verify-All PASS; T15 evaluation и OpenAPI check повторно прошли. Ручной authenticated walkthrough и сверка F01–F12 ещё не выполнены; серверы T16 сейчас остановлены. Следующий исполнитель должен запустить только локальный synthetic контур по командам в [HANDOFF_LUNA](HANDOFF_LUNA.md), затем дождаться ручного входа владельца и пройти `access→book→context→source→exercise→state→author`. Не создавать обходной login и не записывать пароль/одноразовые коды в отчёты.
+**Текущий статус:** PARTIAL. Свежий Verify-All PASS; T15 evaluation и OpenAPI check повторно прошли. 11.10.2026 synthetic bootstrap/API suite прошёл (226 tests), OpenAPI 57 paths; API health, web и login вернули HTTP 200. На текущем checkpoint API/web работают на loopback, login открыт в Codex IAB, provider/paid/external выключены временными process overrides. Ручной authenticated walkthrough и сверка F01–F12 ещё не выполнены. Следующий шаг — ручной вход владельца и цепочка `access→book→context→source→exercise→state→author`; не создавать обходной login и не записывать пароль/одноразовые коды в отчёты.
 
 ## Stop / rollback / resume
 

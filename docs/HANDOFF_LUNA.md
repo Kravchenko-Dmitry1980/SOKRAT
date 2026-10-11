@@ -19,7 +19,7 @@
 - T15 отчёт: `docs/EVALUATION_REPORT.md`, агрегат в `.private/reports/`. Hit@5 19/20 overall (95%), holdout 9/10 (90%), tune 10/10; citation integrity 27/27; 0/5 out-of-corpus retrieval matches; 5/5 фиксированных synthetic patient шаблонов отклонены до записи. Только минимум ≥90% из мастер-брифа; не заявлять семантическую/медицинскую точность.
 - Просмотренные holdout case IDs не являются blind set для последующих итераций. Если меняется retrieval, создать новую версию tune и отдельный свежий holdout; существующий report не редактировать вручную, он генерируется `scripts/Run-Evaluation.ps1`.
 - Последний synthetic integration run и ограничения: `docs/LOCAL_TEST_REPORT.md`. Итоговая матрица: `docs/FINAL_ACCEPTANCE.md`.
-- Branch `codex/sokrat-m0-m1`, local commit `fa7ebe3 feat: implement SOKRAT M0/M1 local flows`; worktree clean после commit. Push/PR/release/Pages не выполнялись, публичный remote read-only.
+- Branch `codex/sokrat-m0-m1`; implementation commit `fa7ebe3 feat: implement SOKRAT M0/M1 local flows`, handoff/status checkpoint `9472e0d docs: record SOKRAT handoff checkpoint`. Worktree was clean at that checkpoint. Push/PR/release/Pages не выполнялись, публичный remote read-only.
 
 ## Следующие точные шаги
 
