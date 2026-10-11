@@ -19,6 +19,7 @@ from .importer import (
     ImportFileError,
     validate_docx_file,
     validate_docx_magic,
+    validate_media_magic,
     validate_pdf_magic,
     validate_text_bytes,
 )
@@ -98,7 +99,9 @@ def _extension_for_name(display_name: str) -> str:
         raise ImportFileError("invalid_display_name", "Укажите имя файла без пути.")
     extension = Path(normalized).suffix.casefold()
     if extension not in MEDIA_TYPES:
-        raise ImportFileError("unsupported_file_type", "Поддерживаются только PDF, DOCX и TXT.")
+        raise ImportFileError(
+            "unsupported_file_type", "Поддерживаются PDF, DOCX, TXT, WAV, MP3, MP4 и WEBM."
+        )
     return extension
 
 
@@ -127,6 +130,8 @@ def _check_magic(extension: str, prefix: bytes) -> None:
     elif extension == ".txt":
         if b"\x00" in prefix:
             raise ImportFileError("file_type_mismatch", "TXT содержит недопустимые данные.")
+    elif extension in {".wav", ".mp3", ".mp4", ".webm"}:
+        validate_media_magic(extension, prefix)
 
 
 async def store_upload(
@@ -162,7 +167,13 @@ async def store_upload(
                     raise UploadTooLarge("file_too_large", "Файл превышает разрешённый размер.")
                 if len(prefix) < 1024:
                     prefix.extend(chunk[: 1024 - len(prefix)])
-                    minimum_header = 4 if extension == ".docx" else 5
+                    minimum_header = {
+                        ".docx": 4,
+                        ".wav": 12,
+                        ".mp4": 8,
+                        ".webm": 4,
+                        ".mp3": 3,
+                    }.get(extension, 5)
                     if len(prefix) >= minimum_header:
                         _check_magic(extension, bytes(prefix))
                         magic_validated = True

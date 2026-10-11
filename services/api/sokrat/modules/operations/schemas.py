@@ -10,7 +10,7 @@ class JobView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: UUID
-    state: Literal["queued", "running", "succeeded", "failed"]
+    state: Literal["queued", "running", "succeeded", "failed", "usage_unknown"]
     stage: str
     result_id: UUID | None
     error_code: str | None

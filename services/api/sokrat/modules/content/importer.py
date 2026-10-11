@@ -16,6 +16,7 @@ from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject
 MAX_PDF_BYTES = 100 * 1024 * 1024
 MAX_DOCX_BYTES = 50 * 1024 * 1024
 MAX_TEXT_BYTES = 10 * 1024 * 1024
+MAX_MEDIA_BYTES = 100 * 1024 * 1024
 MAX_DOCX_UNCOMPRESSED = 200 * 1024 * 1024
 MAX_DOCX_ENTRIES = 1000
 MAX_PDF_PAGES = 1000
@@ -33,6 +34,10 @@ MEDIA_TYPES = {
         MAX_DOCX_BYTES,
     ),
     ".txt": ("text/plain", MAX_TEXT_BYTES),
+    ".wav": ("audio/wav", MAX_MEDIA_BYTES),
+    ".mp3": ("audio/mpeg", MAX_MEDIA_BYTES),
+    ".mp4": ("video/mp4", MAX_MEDIA_BYTES),
+    ".webm": ("video/webm", MAX_MEDIA_BYTES),
 }
 
 
@@ -72,6 +77,18 @@ def validate_pdf_magic(prefix: bytes) -> None:
 def validate_docx_magic(prefix: bytes) -> None:
     if not prefix.startswith(b"PK\x03\x04"):
         raise ImportFileError("file_type_mismatch", "Загруженный файл не является DOCX.")
+
+
+def validate_media_magic(extension: str, prefix: bytes) -> None:
+    valid = {
+        ".wav": len(prefix) >= 12 and prefix[:4] == b"RIFF" and prefix[8:12] == b"WAVE",
+        ".mp3": prefix.startswith(b"ID3")
+        or (len(prefix) >= 2 and prefix[0] == 0xFF and prefix[1] & 0xE0 == 0xE0),
+        ".mp4": len(prefix) >= 8 and prefix[4:8] == b"ftyp",
+        ".webm": prefix.startswith(b"\x1a\x45\xdf\xa3"),
+    }.get(extension, False)
+    if not valid:
+        raise ImportFileError("file_type_mismatch", "Формат медиафайла не распознан.")
 
 
 def validate_docx_file(path: str) -> None:

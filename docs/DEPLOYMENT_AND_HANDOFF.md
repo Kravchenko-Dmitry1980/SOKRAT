@@ -1,6 +1,6 @@
 # Запуск и передача системному администратору
 
-Реализован только локальный каркас T01: минимальная русскоязычная Next-страница, FastAPI health/OpenAPI, PostgreSQL, empty migration и локальные start/stop scripts. Учётных записей, материалов, бизнес-эндпоинтов и фонового worker пока нет. Эти команды запускают только localhost и synthetic контур.
+Локальная реализация T01–T13 включает reader, access/auth, private content/import, FTS, dialogue contracts, lessons/media, exercises, progress/notes, author/admin и технический QR. Тесты и E2E используют synthetic data и localhost. Это не доказывает готовность реального курса, модели, production hosting или пилота.
 
 ## Локальный цикл после реализации
 
@@ -12,7 +12,7 @@ pwsh -NoProfile -File scripts/Start-Local.ps1
 
 Bootstrap проверяет точные Node/npm/Python версии и lockfiles, устанавливает проектные зависимости в root `.venv` и workspace, проверяет OpenAPI, запускает только контейнер `sokrat-local` с закреплённым PostgreSQL image digest, применяет пустую миграцию и выполняет API tests. `.env` создаётся атомарно с локальными случайными секретами, только если файла ещё нет; существующий `.env` не читается для вывода и не перезаписывается. Глобальные настройки и инструменты не меняются.
 
-Start запускает существующий проверенный контейнер и два процесса (API и Next dev) на `127.0.0.1`, фиксируя собственные PID receipts в `.private/run`; занятый порт останавливает запуск без воздействия на чужой процесс. Сейчас проверяемы только `http://127.0.0.1:3100/`, `http://127.0.0.1:8100/api/v1/health` и прокси `http://127.0.0.1:3100/api/v1/health`. Они не означают, что книга, вход или API-сценарии уже реализованы.
+Start запускает существующий проверенный контейнер и два процесса (API и Next dev) на `127.0.0.1`, фиксируя собственные PID receipts в `.private/run`; занятый порт останавливает запуск без воздействия на чужой процесс. Синтетические E2E подменяют API fixtures; для полного локального бизнес-потока нужна база с подготовленными synthetic records. Не использовать реальные материалы как fixtures.
 
 ```powershell
 pwsh -NoProfile -File scripts/Stop-Local.ps1
@@ -38,7 +38,7 @@ Stop использует только собственные receipts, свер
 
 Stable path принят `/books/ai-dentistry`; `SOKRAT_PUBLIC_BASE_URL` пока пустой. Сборка URL должна запрещать credentials/query token/fragment, IP/localhost для print, временные hosting URLs без owner approval; итог не file URL. Нужен record: exact URL, owner/date, downstream page identity, отсутствие expiry.
 
-T13 создаёт SVG+PNG локально `.private/qr/`, manifest URL/status/hashes, независимое декодирование. Technical sample может вести на loopback и всегда визуально маркирован «Технический образец — не для печати». Print mode fail-closed без approved HTTPS/record; не считать example.invalid утверждённым доменом.
+T13 создаёт SVG+PNG локально `.private/qr/`, manifest URL/status/hashes, независимое декодирование. Проверенный technical sample ведёт на loopback и маркирован «Технический образец — не для печати». Print mode fail-closed без approved HTTPS/record; не считать example.invalid утверждённым доменом.
 
 После разрешения системный администратор подтверждает реальный переход в anonymous и invited режиме, замену file version без смены URL, HTTPS/redirect, поведение expired/no entitlement; владелец проверяет бумажный образец на реальном телефоне. Только тогда `print_approved`. Генерация/проверка QR этой стадией не исполняется: это deliverable реализации M0, инструменты ещё не созданы.
 
@@ -52,7 +52,7 @@ Release действия (DNS/боевой сайт/deploy/публичный ar
 
 ## Backup / restore / rollback
 
-T14 scripts делают consistent PostgreSQL dump и hash manifest immutable objects из того же snapshot; новые imports на время snapshot fence приостанавливаются. Файлы и БД должны иметь один backup_id. Секреты не кладутся в public архив; порядок их восстановления отдельный owner record.
+T14 scripts выполняют synthetic PostgreSQL dump и hash-проверку synthetic file artifact в том же backup_id; backup/restore проверен на отдельной synthetic database. Это не проверка production backup schedule, recovery time или реальных файлов. Секреты не кладутся в архив; порядок их восстановления отдельный owner record.
 
 Restore-Test только в новый volume/database `sokrat_restore`, проверенный свободный порт, synthetic data; сверить counts/rights/attempts/locators/files/ledger hashes, затем readonly smoke. Архивы в `.private/backups`, никогда Git. Удаление restore-contour — только exact owned resources с проверкой receipt, без общего Docker prune. Настоящий production restore и удаление old data не входят в предварительную автономию.
 

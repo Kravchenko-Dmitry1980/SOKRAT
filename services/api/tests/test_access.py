@@ -509,6 +509,24 @@ async def test_book_landing_hides_edition_until_subject_has_read_access(
         before = await reader.get(f"/api/v1/books/{content.book.slug}")
         await redeem(reader, content.book_code)
         after = await reader.get(f"/api/v1/books/{content.book.slug}")
+    with Session(access_schema.engine) as session:
+        stored_book = session.get(Book, content.book.id)
+        assert stored_book is not None
+        session.add(
+            BookEdition(
+                org_id=stored_book.org_id,
+                book_id=stored_book.id,
+                version=content.edition.version + 1,
+                title="Synthetic replacement edition",
+                storage_key=uuid4(),
+                content_hash=hashlib.sha256(b"synthetic replacement edition").hexdigest(),
+                page_count=1,
+                is_published=True,
+            )
+        )
+        session.commit()
+    async with new_client(access_schema.app) as guest:
+        after_replacement = await guest.get(f"/api/v1/books/{content.book.slug}")
 
     assert guest_view.status_code == before.status_code == after.status_code == 200
     assert guest_view.json()["access_state"] == before.json()["access_state"] == "invite_required"
@@ -516,6 +534,11 @@ async def test_book_landing_hides_edition_until_subject_has_read_access(
     assert before.json()["edition_id"] is None
     assert after.json()["access_state"] == "open"
     assert after.json()["edition_id"] == str(content.edition.id)
+    assert after_replacement.status_code == 200
+    assert after_replacement.json()["slug"] == guest_view.json()["slug"] == content.book.slug
+    assert after_replacement.json()["title"] == guest_view.json()["title"]
+    assert after_replacement.json()["access_state"] == "invite_required"
+    assert after_replacement.json()["edition_id"] is None
 
 
 @pytest.mark.anyio

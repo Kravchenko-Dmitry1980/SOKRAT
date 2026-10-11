@@ -37,7 +37,7 @@ class PrivateObjectStorage:
         return self._object_path(storage_key, ".pdf")
 
     def asset_path(self, storage_key: UUID, extension: str) -> Path:
-        if extension not in {".pdf", ".docx", ".txt"}:
+        if extension not in {".pdf", ".docx", ".txt", ".wav", ".mp3", ".mp4", ".webm"}:
             raise PrivateObjectMissing("Private source is unavailable.")
         return self._object_path(storage_key, extension)
 

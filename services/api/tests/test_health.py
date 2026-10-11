@@ -24,4 +24,4 @@ async def test_runtime_openapi_serves_the_complete_versioned_contract() -> None:
 
     assert response.status_code == 200
     assert response.json()["paths"]["/health"]["get"]["operationId"] == "health"
-    assert len(response.json()["paths"]) == 54
+    assert len(response.json()["paths"]) == 57

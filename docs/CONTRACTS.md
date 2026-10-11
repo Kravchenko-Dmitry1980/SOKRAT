@@ -16,7 +16,7 @@
 |---|---|---|
 | Organization, User, Membership | org_id; user_id/login/password_hash; role reader/author/admin | unique(org,user,role); author роль только в своей org, admin тоже scoped |
 | Author | id, org_id, user_id, display_name | Не отдельная auth-учётка |
-| Session, Invitation | token_hash, expires_at, revoked_at; org_id, allowed_role, max_uses=1 | raw token только при создании; role не из формы reader |
+| Session, Invitation | token_hash, expires_at, revoked_at; nullable org_id for legacy tokens, allowed_role, max_uses=1 | New invitation is created by an organization admin and stores that org; acceptance creates Membership in that org; raw token only at creation |
 | Book, BookEdition, Chapter | book.author_id, slug; edition source_hash/object_id/version; chapter ordering | unique(book,version); source bytes immutable; активная редакция отдельный указатель |
 | SourceFragment | id, org_id, edition_id, source_id, source_version, content_hash, title, locator, text, quality_state | unique(edition,source_id,source_version,content_hash); append-only опубликованный текст |
 | Publication | resource_type/id/revision, draft/approved/published/archived, approved_by/at, published_by/at | Публикуется только та же утверждённая ревизия; редактирование создаёт draft |
@@ -25,9 +25,9 @@
 | Offer, Enrollment, Entitlement | Offer capability list/version/terms; user/course; action/resource/version_policy/expires/revoked | Enrollment не даёт прав сам; default version_policy=exact edition; grant snapshot неизменяем |
 | ActivationCode | code_hmac, offer_snapshot, expires_at, consumed_by/at | unique(code_hmac), атомарный consume, не plaintext |
 | Conversation, Message, Citation | user/course/edition/mode; role/body/status; fragment/version/locator/quote/hash | private user ownership; citation только из выданного retrieval packet |
-| Exercise, ExerciseRevision | kind self_check/teach_back/find_error, prompt/options, private rubric/answer, publication | до submit только public prompt/options, без rubric/sample/answer/hidden HTML |
-| Attempt, Feedback | user/exercise_revision/submitted_answer/time; rubric_result/reviewer/AI flag | submitted immutable; unique(user,exercise_revision,idempotency_key); feedback не перезаписывает историю |
-| Progress, Note | user, resource, locator, version; note text | server-authoritative; заметки private; position не доказательство компетенции |
+| Exercise, ExerciseRevision | kind self_check/teach_back/find_error, prompt/options, explicit find_error sample, private rubric/answer, publication | до submit только public prompt/options и явно помеченный find_error sample; без rubric/answer/hidden HTML |
+| Attempt, Feedback | user/exercise_revision/submitted_answer/time/share_with_author; rubric_result/reviewer/AI flag | submitted immutable; unique(user,exercise_revision,idempotency_key); feedback не перезаписывает историю; ответы владельца не видны автору без явной передачи |
+| Progress, Note | owner/course/locator/version; owner/edition/body/version | progress keyed by the owner+course; notes are private and edition-scoped; access is rechecked on reads; position and attempt activity are not evidence of competence |
 | TeacherQuestion, TeacherReply | user/course, explicitly shared question/context, assigned_author | автор видит только выбранный вопрос/контекст, не весь Conversation |
 | Job, AuditEvent | type/key/state/lease/fence/attempt; actor/action/resource/result | job idempotency unique; audit append-only без содержимого |
 | BudgetPeriod, UsageReservation, UsageEntry | project/month; estimated_kop/state/dispatch_id; actual_kop/billing_period | lock project budget; unique dispatch/reservation settlement; нет float |
@@ -43,7 +43,7 @@ FK включают org_id для межорганизационных связ�
 - Text: `{kind:'text',chapter_id:UUID,paragraph_index:int>=0}`.
 - Media: `{kind:'media',media_id:UUID,start_ms:int>=0,end_ms:int>start_ms}`.
 
-`ContextSelection={edition_id,fragment_id?,locator,selected_text?}`. selected_text≤2000 символов, question≤2000; сервер сверяет текст/locator с разрешённым фрагментом, user text не становится источником. PDF без text layer — page context и published processed fragments, UI не обещает selection.
+  `ContextSelection={edition_id,fragment_id?,locator,selected_text?,time_ms?}`. selected_text≤2000 символов, question≤2000; сервер сверяет текст/locator с разрешённым фрагментом, user text не становится источником. Для `kind=media` time_ms обязателен, попадает в `[start_ms,end_ms)`, интервал не шире60 секунд и точно соответствует опубликованному transcript segment в пределах duration; пользовательский timecode не заменяет серверную авторизацию и текст источника. PDF без text layer — page context и published processed fragments, UI не обещает selection.
 
 `Citation={fragment_id,edition_id,source_version,content_hash,locator,quote}`; quote точная подстрока нормализованного опубликованного фрагмента, ≤600 символов. Проверить ID в retrieval packet, hash/version/locator, текущую публикацию и права. Возвращаемое `source_url` строит сервер. Для video_bundle endpoint выдаёт только разрешённую выдержку, без PDF. Не выдавать citation metadata недоступного материала. Semantic support оценивается отдельно.
 
@@ -60,9 +60,10 @@ FK включают org_id для межорганизационных связ�
 | `mark_unknown(reservation_id: UUID, reason: str) -> Reservation` | Не освобождает деньги/slot автоматически, ставит global paid freeze |
 | `release_unsent(reservation_id: UUID, proof: UnsentProof) -> Reservation` | Только подтверждённое отсутствие dispatch; timeout не proof |
 | `generate(request: GenerationRequest) -> GenerationResult` | Provider adapter не вызывается напрямую в роутерах/тестах live; получает reservation/approved capability snapshot |
-| `submit_message(subject, conversation_id: UUID, dto: MessageInput, key: UUID) -> MessageAccepted` | Сохраняет вопрос+Job в одной транзакции; 202 с user_message_id/job_id |
+| `submit_message(subject, conversation_id: UUID, dto: MessageInput, key: UUID) -> MessageAccepted` | Сохраняет вопрос+Job в одной транзакции; 202 с user_message_id/job_id. Не более 3 queued/running dialogue jobs на subject суммарно по его диалогам; при переполнении — 429 `DIALOGUE_QUEUE_LIMIT`, `Retry-After: 60`, запрос не сохраняется. Повтор того же idempotency key возвращает уже созданный Job и при полном лимите. |
 | `validate_citations(scope, packet, answer: AnswerDraft) -> ValidatedAnswer` | При плохой ссылке нет публикации raw answer; `insufficient_sources`/review |
-| `submit_attempt(subject, exercise_id: UUID, dto: AttemptInput, key: UUID) -> AttemptView` | Сначала durable submission, затем feedback; redacted public DTO до submission |
+| `submit_attempt(subject, exercise_id: UUID, dto: AttemptInput, key: UUID) -> AttemptView` | Сначала durable submission, затем deterministic self-check/awaiting_review; idempotent retry resumes interrupted evaluation |
+| `get_latest_attempt(subject, exercise_id: UUID) -> AttemptView | None` | Только собственная попытка текущей опубликованной revision; страница восстанавливает ответ/feedback после reload без browser storage |
 | `publish(subject, resource: ResourceRef, expected_version: int) -> PublicationView` | Только author/admin с human approval exact revision; bump corpus/access/cache version |
 
 ### Provider adapter T07
@@ -75,7 +76,7 @@ HTTP endpoint только `https://polza.ai/api/v1/chat/completions`; поль�
 
 `POST /author/imports` принимает `{asset_id, resource_kind, resource_id}` и обязательный UUID `Idempotency-Key` в заголовке. Для T04 `resource_kind='book'`, `resource_id` — существующая неопубликованная `BookEdition`; тот же ключ/запрос возвращает прежнюю Job, повтор ключа с другим request hash →409. Опубликованную редакцию нельзя менять; исправление должно идти в новую draft revision. Другие типы ресурсов остаются в контракте для следующих карточек и fail closed до их реализации.
 
-`POST /author/assets` принимает только локальный multipart `file`, `display_name`, `media_type`; файл сохраняется по generated UUID в private storage. Для T04 разрешены PDF/DOCX/TXT; размер ограничен соответственно100/50/10 MiB, а весь multipart request —101 MiB. Client filename/path не используется. Автор без единой однозначной author/admin organization получает409, чужой asset/edition скрывается как404. PDF к BookEdition импортируется только при совпадении SHA-256 и page_count; в случае несовпадения source остаётся недоступен, редакция не переписывается. DOCX/TXT дают paragraph locators, `ImportSource.page_count=NULL`; OCR не выполняется. Quality sample содержит только locators/counts/warnings, без текста. Состояния источника/fragments — draft или needs_review; `GET /jobs/{id}` возвращает только status, stage, result_id и error_code.
+`POST /author/assets` принимает только локальный multipart `file`, `display_name`, `media_type`; отсутствие `Content-Length` возвращает `411 CONTENT_LENGTH_REQUIRED`, некорректное или дублированное значение — `400 INVALID_CONTENT_LENGTH`; файл сохраняется по generated UUID в private storage. Для T04 разрешены PDF/DOCX/TXT; размер ограничен соответственно100/50/10 MiB, а весь multipart request —101 MiB. Client filename/path не используется. Автор без единой однозначной author/admin organization получает409, чужой asset/edition скрывается как404. PDF к BookEdition импортируется только при совпадении SHA-256 и page_count; в случае несовпадения source остаётся недоступен, редакция не переписывается. DOCX/TXT дают paragraph locators, `ImportSource.page_count=NULL`; OCR не выполняется. Quality sample содержит только locators/counts/warnings, без текста. Состояния источника/fragments — draft или needs_review; `GET /jobs/{id}` возвращает только status, stage, result_id и error_code.
 
 ## HTTP-карта полного M0/M1
 
@@ -94,30 +95,33 @@ HTTP endpoint только `https://polza.ai/api/v1/chat/completions`; поль�
 | GET /courses/{id}/search | R corpus.read | query,edition_id→SearchHit[] with locators |
 | GET /fragments/{id} | R corpus.read | only published permitted excerpt/source metadata |
 | POST /access/redeem | signed-in | CodeInput(code)→EntitlementView; key required |
-| GET /me/learning | R | courses + last_locator + pending_attempts |
-| PUT /me/progress/{resource_id} | R + access | ProgressInput(locator,expected_version)→ProgressView |
-| GET/POST /me/notes; PATCH/DELETE /me/notes/{id} | R owner | NoteInput(body,locator,edition_id,expected_version)→NoteView; body≤10000 |
+| GET /me/learning | R | active lesson-access courses + edition_id + resume_lesson_id + last_locator + progress_version + pending_attempts; inaccessible locator is omitted |
+| PUT /me/progress/{resource_id} | R + lesson access | `resource_id` is course_id; ProgressInput(locator,expected_version)→ProgressView; first version0 creates version1; CAS conflict→409 |
+| GET/POST /me/notes; PATCH/DELETE /me/notes/{id} | R owner + current edition access | NoteInput(body,locator,edition_id,expected_version)→NoteView; body≤10000; private owner and compare-and-swap updates; revoked edition omitted |
 | POST /conversations; GET /conversations | R assistant.use + corpus.read | course_id,edition_id,mode→ConversationView; only own |
 | GET /conversations/{id}/messages | R owner + current access | MessageView[]; inaccessible sources redacted |
-| POST /conversations/{id}/messages | R owner + assistant.use | MessageInput→202 MessageAccepted; idempotent |
+| POST /conversations/{id}/messages | R owner + assistant.use | MessageInput→202 MessageAccepted; idempotent. Explicit personal diagnosis/treatment pattern→422 before persistence; no message/job is created. |
 | GET /jobs/{id} | job owner/A owning import | JobView(state,stage,result_id,error_code), no payload |
 | GET /courses/{id}/lessons; GET /lessons/{id} | R lesson.read | LessonView(text/media_refs/transcript refs/exercise IDs) |
 | GET/HEAD /media/{id}/file; GET /media/{id}/transcript; GET /media/{id}/captions | R media.read | Range, segments, text/vtt; same access as asset |
-| GET /exercises/{id} | R course access | ExercisePublic(id,revision,kind,prompt,options), never rubric/answer |
-| POST /exercises/{id}/attempts; GET /attempts/{id} | R owner | AttemptInput(answer,exercise_revision)→AttemptView/Feedback; submission first |
-| POST /teacher-questions; GET /teacher-questions | R owner/A assigned | question,approved_context→QuestionView; only explicit share |
-| POST /teacher-questions/{id}/replies | A | text→ReplyView; stays in app |
-| GET /author/materials; POST /author/assets; POST /author/imports | A | local upload Metadata/Upload→Asset/Job; no URL fetch. Import key is the `Idempotency-Key` header. For T04 book imports, `resource_id` names an existing unpublished edition. |
-| POST/PATCH /author/courses; POST/PATCH /author/lessons; POST/PATCH /author/exercises | A | explicit typed draft DTO, expected_version→revision; no role fields |
-| POST /author/publications/{id}/approve; POST /author/publications/{id}/publish; POST /author/publications/{id}/archive | A/D with human authority | reviewer_attestation + expected_version; audit every transition |
+| GET /exercises/{id} | R course access | ExercisePublic(id,revision,kind,prompt,options,find_error sample), never rubric/answer |
+| GET /exercises/{id}/attempts/latest; POST /exercises/{id}/attempts; GET /attempts/{id} | R owner | AttemptInput(answer,exercise_revision,share_with_author)→owner-scoped AttemptView/Feedback; submission first and idempotent |
+| POST /teacher-questions; GET /teacher-questions | R owner/A assigned current author | question and only the learner-selected approved_context text→QuestionView; no conversation import. A course publication creator is assigned only while holding `Membership.role=author` in the same org; inbox reads recheck that membership and fail closed for legacy/admin-only assignments. |
+| POST /teacher-questions/{id}/replies | A current assigned author | text→ReplyView; stays in app; same-org author membership is rechecked on each reply |
+| GET /author/editions; GET /author/materials; GET /author/publications/{id} | A | Org-scoped edition selector and material metadata; full private snapshot is returned only on explicit detail read inside the author organization |
+| POST /author/assets; POST /author/imports | A | local upload Metadata/Upload→Asset/Job; no URL fetch. Import key is the `Idempotency-Key` header. For T04 book imports, `resource_id` names an existing unpublished edition. |
+| POST/PATCH /author/courses; POST/PATCH /author/lessons; POST/PATCH /author/exercises | A | typed immutable drafts with `expected_version`; course title+edition, lesson course+title+body+order, exercise public prompt+private rubric; no caller-supplied role or publication state |
+| POST /author/publications/{id}/approve; POST /author/publications/{id}/publish; POST /author/publications/{id}/archive | A/D with human authority | a distinct human reviewer submits non-empty attestation and exact revision; a separate authorized owner/admin publishes; audit every transition |
 | GET /author/attempts; POST /author/attempts/{id}/reviews | A assigned course | only submitted shared attempts, rubric assessment→new Feedback(reviewer) |
-| POST /admin/invitations; POST /admin/reset-tokens | D | limited scope/expiry→raw token once, no logs |
+| POST /admin/invitations; POST /admin/reset-tokens | D | invitation requires exactly one organization-admin membership; organization is derived server-side, accepted user gets that org membership; limited expiry→raw token once, no logs |
 | POST /admin/entitlements; POST /admin/entitlements/{id}/revoke; POST /admin/activation-codes | D | offer snapshot/action/subject→grant or raw code once |
 | GET /admin/usage; GET /admin/audit; GET /admin/offers; PATCH /admin/offers/{id} | D | aggregates/events/versioned offers, no raw conversations/keys |
 
 `POST/PATCH /author/courses` notation expands to POST collection and PATCH `/{id}`; same for lessons/exercises. All state-changing requests require CSRF; no GET mutation. These shorthand rows correspond to separate literal operations in the OpenAPI contract. Offers update creates new version, existing entitlement snapshot unchanged.
 
-Error codes: `AUTH_REQUIRED`, `ACCESS_DENIED`, `NOT_FOUND`, `VERSION_CONFLICT`, `IDEMPOTENCY_CONFLICT`, `CODE_INVALID`, `RATE_LIMITED`, `CONTENT_NOT_PUBLISHED`, `SOURCE_EXTRACTION_POOR`, `INSUFFICIENT_SOURCES`, `PATIENT_REQUEST_UNSUPPORTED`, `AI_DISABLED`, `BUDGET_EXHAUSTED`, `USAGE_UNRESOLVED`, `PRICE_UNKNOWN`, `PROVIDER_UNAVAILABLE`, `INVALID_PROVIDER_OUTPUT`, `VALIDATION_ERROR`. Budget/business denial is HTTP409 for synchronous command, or terminal job business state; 503 only transient service availability. No retryable=true for potentially charged dispatch.
+An admin entitlement idempotency replay returns the prior DTO only while the current admin organization matches the stored entitlement organization; a moved administrator receives a non-disclosing conflict. The dialogue UI also acquires a synchronous in-flight lock before its first asynchronous conversation request. Server-side idempotency remains authoritative; a retry reuses the original message key.
+
+Error codes: `AUTH_REQUIRED`, `ACCESS_DENIED`, `NOT_FOUND`, `VERSION_CONFLICT`, `IDEMPOTENCY_CONFLICT`, `DISCUSSION_LIMIT_REACHED`, `DIALOGUE_QUEUE_LIMIT`, `CONTENT_LENGTH_REQUIRED`, `INVALID_CONTENT_LENGTH`, `PAYLOAD_TOO_LARGE`, `PERSONAL_MEDICAL_ADVICE_BLOCKED`, `CODE_INVALID`, `RATE_LIMITED`, `CONTENT_NOT_PUBLISHED`, `SOURCE_EXTRACTION_POOR`, `INSUFFICIENT_SOURCES`, `PATIENT_REQUEST_UNSUPPORTED`, `AI_DISABLED`, `BUDGET_EXHAUSTED`, `USAGE_UNRESOLVED`, `PRICE_UNKNOWN`, `PROVIDER_UNAVAILABLE`, `INVALID_PROVIDER_OUTPUT`, `VALIDATION_ERROR`. `PERSONAL_MEDICAL_ADVICE_BLOCKED` returns HTTP422 before message/job persistence; its narrow phrase rule is not a clinical or personal-data classifier. Budget/business denial is HTTP409 for synchronous command, or terminal job business state; 503 only transient service availability. No retryable=true for potentially charged dispatch.
 
 ## DTO остальных кабинетов
 
@@ -129,18 +133,21 @@ Error codes: `AUTH_REQUIRED`, `ACCESS_DENIED`, `NOT_FOUND`, `VERSION_CONFLICT`, 
 | UserView | id,display_name,active_org_id,roles[]; нет password_hash/token/session secret |
 | BookLanding | slug,title,description,author_display_name,access_state(open/invite_required/unavailable),edition_id nullable; только approved public metadata, edition_id только при актуальном `book.read` |
 | EditionManifest | edition_id,book_id,version,title,page_count,chapters[{id,title,first_page_index}],can_download,dialogue_coverage[{title,fragment_ids}],last_locator nullable |
-| CourseDraftInput | title(1–200),description(≤5000),book_edition_id,author_id,expected_version для update; published status не принимается из draft формы |
-| LessonDraftInput | course_id,title,order_index≥0,body_markdown≤50000,fragment_ids[],media_ids[],exercise_ids[],expected_version при update |
-| ExerciseDraftInput (author only) | course_id,kind,prompt≤10000,options[{id,text}],private_rubric{required_concepts[],common_errors[],acceptable_answer},private_correct_option nullable,source_fragment_ids[],expected_version при update |
+| CourseDraftInput | title(1–300),edition_id,expected_version; publication status and organization are server-owned |
+| LessonDraftInput | course_id,title(1–300),order_index(0–1000),body_markdown≤50000,expected_version; course/organization access is checked server-side |
+| ExerciseDraftInput (author only) | lesson_id,kind,prompt≤5000,options[{id,text}],sample nullable,rubric{expected_option_id?,acceptable_answer?,required_concepts[],common_errors[]},expected_version |
+| LearningView | courses[{course_id,title,edition_id,resume_lesson_id nullable,last_locator nullable,progress_version nullable,pending_attempts}] |
+| ProgressInput / ProgressView | locator,expected_version≥0; response resource_id,locator,version,saved_at; first write uses0 and returns1 |
+| NoteInput / NoteView | body≤10000,locator,edition_id,expected_version; note id/body/locator/edition/version; every update is compare-and-swap |
 | AssetUpload metadata | kind(pdf/docx/text/video/audio/captions),original_filename(display-only),course_id,edition_id nullable; binary multipart отдельно с лимитами SECURITY_AND_COST |
 | ImportInput | asset_id,edition_id,selected_pages[physical indices] или chapter locator; parser_version server controlled |
-| PublicationApprovalInput | expected_version,reviewer_attestation=true,review_note≤2000; reviewer_id выводится из session, не доверять body |
-| TeacherQuestionInput | course_id,question≤4000,approved_context{message_ids[],attempt_id nullable,locator nullable}; UI preview exact copied text; no automatic full conversation |
+| PublicationApprovalInput | expected_version,reviewer_attestation(12–2000); reviewer_id выводится из session, attestation is stored on the exact revision and audit stores its hash |
+| TeacherQuestionInput | course_id,question(1–5000),approved_context nullable(≤2000); UI sends only the text the learner explicitly selected; no automatic full conversation |
 | TeacherReviewInput | attempt_id,expected_version,concept_results[],feedback≤10000; human reviewer server identity; новая revision feedback |
-| InvitationInput / ResetTokenInput | invite:org_id,role(reader/author),expires_at,max_uses=1; reset:user_id,expires_at≤30min; admin only |
+| InvitationInput / ResetTokenInput | invite:subject_id,role(reader/author),expires_at≤7d; org is derived from the administrator's single organization membership; reset:subject_id,expires_at≤30min; admin only |
 | EntitlementGrantInput | user_id,offer_id,offer_version,resource_id,edition_id nullable,capabilities[],expires_at; server ensures offered rights and records immutable terms |
 | ActivationCodeIssueInput | offer_id,offer_version,resource_id,expires_at,count(1–30); raw codes только one-time response, не повторный list |
-| OfferUpdateInput | expected_version,title,capabilities[],access_duration_days nullable,terms_text; новая версия, реальные prices/payments off |
+| OfferUpdateInput | expected_version,title,capabilities[],access_duration_days nullable,terms_text,is_active; new version, issued entitlement snapshot unchanged, real prices/payments off |
 | PublicationView / AuditView | id,resource_id,revision,state,approved_by/at,published_by/at; audit event_id,actor_id,action,resource_id,time,result; no private body |
 
 Read-only collection endpoints используют redacted View вместо storage ORM serialization. Денежные admin агрегаты включают spent_kop/held_kop/unknown_count/period/remaining_kop и режим; never key. При GET document statuses сервер проверяет права на исходный aggregate, не только UUID Job.
@@ -152,7 +159,7 @@ Read-only collection endpoints используют redacted View вместо s
 | Publication | draft→approved→published→archived | edit создаёт новую draft; old revision immutable; approve только human account |
 | Job | queued→running→succeeded/failed/usage_unknown; running→queued только non-paid retry | fence/lease; paid unknown terminal for worker |
 | Message | queued→searching→answering→completed/insufficient_sources/limited/unavailable/usage_unknown | user message сохранён; invalid model output не становится completed |
-| Attempt | submitted→evaluated/awaiting_review→reviewed | AI result preliminary, deterministic result self-check only |
+| Attempt | submitted→evaluated/awaiting_review→reviewed | deterministic result only for self_check; open answers await human review while no separately authorized evaluator is available; any future AI result is preliminary |
 | Reservation | reserved→dispatching→settled/unknown; reserved→released | unknown→settled/released только доказанная сверка; no timed auto-release |
 | ActivationCode | issued→consumed/expired/revoked | consumed_by immutable |
 | QR | technical_sample→url_approved→print_approved | не по таймеру; утверждение и бумажная проверка человеком |

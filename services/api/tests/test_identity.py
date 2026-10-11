@@ -24,8 +24,11 @@ from sokrat.config import PROJECT_ROOT, Settings
 from sokrat.db import create_database_engine
 from sokrat.main import create_app
 from sokrat.modules.identity.models import (
+    Invitation,
     LoginSession,
     LoginThrottle,
+    Membership,
+    Organization,
     ResetToken,
     RoleAssignment,
     Subject,
@@ -91,6 +94,18 @@ def seed_subject(engine: Engine, login: str, *, role: str = "reader") -> Subject
         session.commit()
         session.refresh(subject)
     return subject
+
+
+def seed_admin_org(engine: Engine, login: str) -> tuple[Subject, Organization]:
+    subject = seed_subject(engine, login, role="admin")
+    organization = Organization(slug=f"org-{uuid4().hex}", name="Synthetic organization")
+    with Session(engine) as session:
+        session.add(organization)
+        session.flush()
+        session.add(Membership(org_id=organization.id, subject_id=subject.id, role="admin"))
+        session.commit()
+        session.refresh(organization)
+    return subject, organization
 
 
 def client_for_test_app(test_app: FastAPI) -> httpx.AsyncClient:
@@ -402,7 +417,7 @@ async def test_invitation_is_single_use_and_creates_the_invited_role(
     identity_schema: tuple[str, Engine, FastAPI],
 ) -> None:
     _, engine, test_app = identity_schema
-    seed_subject(engine, "invite-admin@example.test", role="admin")
+    admin, organization = seed_admin_org(engine, "invite-admin@example.test")
     target_id = uuid4()
     expires_at = (datetime.now(UTC) + timedelta(days=1)).isoformat()
 
@@ -451,6 +466,85 @@ async def test_invitation_is_single_use_and_creates_the_invited_role(
     assert accepted.json()["id"] == str(target_id)
     assert accepted.json()["roles"] == ["reader"]
     assert replay.status_code == 400
+    with Session(engine) as session:
+        memberships = session.scalars(
+            select(Membership).where(Membership.subject_id == UUID(accepted.json()["id"]))
+        ).all()
+    assert [(item.org_id, item.role) for item in memberships] == [(organization.id, "reader")]
+
+
+@pytest.mark.asyncio
+async def test_invitation_requires_an_organization_admin(
+    identity_schema: tuple[str, Engine, FastAPI],
+) -> None:
+    _, engine, test_app = identity_schema
+    seed_subject(engine, "global-only-admin@example.test", role="admin")
+    expires_at = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    async with client_for_test_app(test_app) as admin_client:
+        login = await post_with_csrf(
+            admin_client,
+            "/api/v1/auth/login",
+            {"login": "global-only-admin@example.test", "password": TEST_PASSWORD},
+        )
+        assert login.status_code == 200
+        invitation = await post_with_csrf(
+            admin_client,
+            "/api/v1/admin/invitations",
+            {"subject_id": str(uuid4()), "role": "reader", "expires_at": expires_at},
+        )
+    assert invitation.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_invitation_cannot_be_replaced_by_a_different_organization(
+    identity_schema: tuple[str, Engine, FastAPI],
+) -> None:
+    _, engine, test_app = identity_schema
+    _, first_org = seed_admin_org(engine, "invite-org-one@example.test")
+    seed_admin_org(engine, "invite-org-two@example.test")
+    target_id = uuid4()
+    expires_at = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+
+    async with client_for_test_app(test_app) as first_admin:
+        assert (
+            await post_with_csrf(
+                first_admin,
+                "/api/v1/auth/login",
+                {"login": "invite-org-one@example.test", "password": TEST_PASSWORD},
+            )
+        ).status_code == 200
+        first_invitation = await post_with_csrf(
+            first_admin,
+            "/api/v1/admin/invitations",
+            {"subject_id": str(target_id), "role": "author", "expires_at": expires_at},
+        )
+
+    async with client_for_test_app(test_app) as second_admin:
+        assert (
+            await post_with_csrf(
+                second_admin,
+                "/api/v1/auth/login",
+                {"login": "invite-org-two@example.test", "password": TEST_PASSWORD},
+            )
+        ).status_code == 200
+        second_invitation = await post_with_csrf(
+            second_admin,
+            "/api/v1/admin/invitations",
+            {"subject_id": str(target_id), "role": "reader", "expires_at": expires_at},
+        )
+
+    assert first_invitation.status_code == 201
+    assert second_invitation.status_code == 409
+    with Session(engine) as session:
+        active = session.scalars(
+            select(Invitation).where(
+                Invitation.subject_id == target_id,
+                Invitation.used_at.is_(None),
+                Invitation.revoked_at.is_(None),
+            )
+        ).all()
+    assert len(active) == 1
+    assert active[0].org_id == first_org.id
 
 
 @pytest.mark.asyncio
@@ -458,7 +552,7 @@ async def test_reissuing_invitation_invalidates_the_previous_role_token(
     identity_schema: tuple[str, Engine, FastAPI],
 ) -> None:
     _, engine, test_app = identity_schema
-    seed_subject(engine, "invite-reissue-admin@example.test", role="admin")
+    seed_admin_org(engine, "invite-reissue-admin@example.test")
     target_id = uuid4()
     expires_at = (datetime.now(UTC) + timedelta(days=1)).isoformat()
 

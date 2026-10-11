@@ -221,6 +221,17 @@ class Publication(ContentBase):
         ForeignKey("identity_subjects.id", ondelete="RESTRICT"),
         nullable=False,
     )
+    content_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    approved_by: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("identity_subjects.id", ondelete="RESTRICT")
+    )
+    approval_label: Mapped[str | None] = mapped_column(String(200))
+    reviewer_attestation: Mapped[str | None] = mapped_column(Text)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    published_by: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("identity_subjects.id", ondelete="RESTRICT")
+    )
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

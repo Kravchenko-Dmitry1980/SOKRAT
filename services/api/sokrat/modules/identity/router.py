@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session as DatabaseSession
 
 from ...config import Settings
 from ...db import create_database_engine
-from .models import LoginSession, Subject
+from .models import LoginSession, Membership, Subject
 from .schemas import (
     AcceptInviteInput,
     AdminTokenIssueView,
@@ -89,6 +89,25 @@ def get_admin(subject: Annotated[Subject, Depends(get_subject)]) -> Subject:
     if "admin" not in user_roles(subject):
         raise HTTPException(status_code=403, detail="Действие доступно только администратору.")
     return subject
+
+
+def _invitation_org(db: DatabaseSession, subject: Subject):
+    org_ids = sorted(
+        set(
+            db.scalars(
+                select(Membership.org_id).where(
+                    Membership.subject_id == subject.id,
+                    Membership.role == "admin",
+                )
+            ).all()
+        ),
+        key=str,
+    )
+    if not org_ids:
+        raise HTTPException(status_code=403, detail="Нет административных прав в организации.")
+    if len(org_ids) != 1:
+        raise HTTPException(status_code=409, detail="Выберите единственную рабочую организацию.")
+    return org_ids[0]
 
 
 def view_subject(subject: Subject) -> UserView:
@@ -284,6 +303,7 @@ def invite(
     subject: Annotated[Subject, Depends(get_admin)],
     db: Annotated[DatabaseSession, Depends(get_db)],
 ) -> AdminTokenIssueView:
+    org_id = _invitation_org(db, subject)
     require_expiry(payload.expires_at, timedelta(days=7))
     settings: Settings = request.app.state.settings
     try:
@@ -294,6 +314,7 @@ def invite(
             payload.role,
             payload.expires_at,
             subject.id,
+            org_id,
         )
     except IdentityConflict as error:
         raise HTTPException(

@@ -116,6 +116,9 @@ class Invitation(IdentityBase):
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    org_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("identity_organizations.id", ondelete="CASCADE")
+    )
     subject_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("identity_subjects.id", ondelete="CASCADE"), index=True
     )

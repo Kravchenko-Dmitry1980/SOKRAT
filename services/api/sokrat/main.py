@@ -13,12 +13,23 @@ from sqlalchemy import Engine
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import Settings
+from .modules.access.admin import router as admin_router
 from .modules.access.router import router as access_router
+from .modules.content.publication import router as publication_router
 from .modules.content.router import router as content_router
 from .modules.content.upload_limits import UploadBodyLimitMiddleware
-from .modules.dialogue.retrieval import router as dialogue_router
+from .modules.dialogue.retrieval import router as dialogue_retrieval_router
+from .modules.dialogue.router import router as dialogue_router
 from .modules.identity.router import router as identity_router
 from .modules.identity.service import IdentityConfigurationError, expected_csrf
+from .modules.learning.attempts import router as attempts_router
+from .modules.learning.dashboard import router as learning_dashboard_router
+from .modules.learning.exercises import router as exercises_router
+from .modules.learning.feedback import router as feedback_router
+from .modules.learning.notes import router as learning_notes_router
+from .modules.learning.progress import router as learning_progress_router
+from .modules.learning.router import router as learning_router
+from .modules.learning.teacher_questions import router as teacher_questions_router
 from .modules.operations.router import router as operations_router
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -77,8 +88,19 @@ def create_app(
     application.include_router(router)
     application.include_router(identity_router)
     application.include_router(access_router)
+    application.include_router(admin_router)
     application.include_router(content_router)
+    application.include_router(publication_router)
+    application.include_router(dialogue_retrieval_router)
     application.include_router(dialogue_router)
+    application.include_router(exercises_router)
+    application.include_router(attempts_router)
+    application.include_router(feedback_router)
+    application.include_router(learning_dashboard_router)
+    application.include_router(learning_progress_router)
+    application.include_router(learning_notes_router)
+    application.include_router(learning_router)
+    application.include_router(teacher_questions_router)
     application.include_router(operations_router)
 
     @application.exception_handler(StarletteHTTPException)
@@ -98,13 +120,29 @@ def create_app(
         message = (
             error.detail if isinstance(error.detail, str) else "Запрос не может быть выполнен."
         )
-        return _error_response(
+        if isinstance(error.detail, dict):
+            candidate_code = error.detail.get("code")
+            candidate_message = error.detail.get("message")
+            if candidate_code in {
+                "IDEMPOTENCY_CONFLICT",
+                "VERSION_CONFLICT",
+                "DISCUSSION_LIMIT_REACHED",
+                "DIALOGUE_QUEUE_LIMIT",
+                "PERSONAL_MEDICAL_ADVICE_BLOCKED",
+            }:
+                codes[error.status_code] = candidate_code
+            if isinstance(candidate_message, str):
+                message = candidate_message
+        response = _error_response(
             request,
             error.status_code,
             codes.get(error.status_code, "REQUEST_FAILED"),
             message,
             retryable=error.status_code in {429, 503},
         )
+        if error.headers:
+            response.headers.update(error.headers)
+        return response
 
     @application.exception_handler(RequestValidationError)
     async def handle_validation_error(

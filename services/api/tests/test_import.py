@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import zipfile
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -661,6 +662,90 @@ async def test_upload_body_limit_rejects_known_and_streamed_oversize() -> None:
         await receive()
 
     async def receive():
+        return {
+            "type": "http.request",
+            "body": b"1" * (256 * 1024 + 1),
+            "more_body": False,
+        }
+
+    messages = []
+
+    async def send(message) -> None:
+        messages.append(message)
+
+    scope = {
+        "type": "http",
+        "path": "/api/v1/author/assets",
+        "method": "POST",
+        "headers": [
+            (b"content-type", b"multipart/form-data; boundary=test"),
+            (b"content-length", b"4"),
+        ],
+    }
+    await UploadBodyLimitMiddleware(downstream, max_bytes=4)(scope, receive, send)
+    assert called
+    assert messages[0]["status"] == 413
+
+    called = False
+    messages.clear()
+    scope["headers"] = [
+        (b"content-type", b"multipart/form-data; boundary=test"),
+        (b"content-length", b"5"),
+    ]
+    await UploadBodyLimitMiddleware(downstream, max_bytes=4)(scope, receive, send)
+    assert not called
+    assert messages[0]["status"] == 413
+
+
+@pytest.mark.anyio
+async def test_json_body_limit_rejects_oversize_author_body_before_dispatch() -> None:
+    from sokrat.modules.content.upload_limits import UploadBodyLimitMiddleware
+
+    called = False
+
+    async def downstream(scope, receive, send) -> None:
+        nonlocal called
+        called = True
+        await receive()
+
+    async def receive():
+        return {
+            "type": "http.request",
+            "body": b"1" * (256 * 1024 + 1),
+            "more_body": False,
+        }
+
+    messages = []
+
+    async def send(message) -> None:
+        messages.append(message)
+
+    scope = {
+        "type": "http",
+        "path": "/api/v1/author/courses",
+        "method": "POST",
+        "headers": [(b"content-type", b"application/json")],
+    }
+    await UploadBodyLimitMiddleware(downstream)(scope, receive, send)
+    assert not called
+    assert messages[0]["status"] == 413
+
+
+@pytest.mark.parametrize("with_content_length", [False, True])
+@pytest.mark.anyio
+async def test_json_body_limit_covers_vendor_json_media_types_before_dispatch(
+    with_content_length: bool,
+) -> None:
+    from sokrat.modules.content.upload_limits import UploadBodyLimitMiddleware
+
+    called = False
+
+    async def downstream(scope, receive, send) -> None:
+        nonlocal called
+        called = True
+        await receive()
+
+    async def receive():
         return {"type": "http.request", "body": b"12345", "more_body": False}
 
     messages = []
@@ -668,14 +753,220 @@ async def test_upload_body_limit_rejects_known_and_streamed_oversize() -> None:
     async def send(message) -> None:
         messages.append(message)
 
-    scope = {"type": "http", "path": "/api/v1/author/assets", "method": "POST", "headers": []}
-    await UploadBodyLimitMiddleware(downstream, max_bytes=4)(scope, receive, send)
-    assert called
+    headers = [(b"content-type", b"application/vnd.sokrat+json; charset=utf-8")]
+    if with_content_length:
+        headers.append((b"content-length", b"5"))
+    scope = {
+        "type": "http",
+        "path": "/api/v1/auth/login",
+        "method": "POST",
+        "headers": headers,
+    }
+    await UploadBodyLimitMiddleware(downstream, max_api_bytes=4)(scope, receive, send)
+
+    assert messages[0]["status"] == 413
+    assert not called
+
+
+@pytest.mark.parametrize(
+    ("path", "content_type"),
+    [
+        ("/api/v1/auth/login", "text/plain"),
+        ("/api/v1/author/assets", "application/json"),
+    ],
+)
+@pytest.mark.anyio
+async def test_api_body_limit_rejects_non_upload_or_wrong_media_type(
+    path: str,
+    content_type: str,
+) -> None:
+    from sokrat.modules.content.upload_limits import UploadBodyLimitMiddleware
+
+    downstream_called = False
+
+    async def downstream(scope, receive, send) -> None:
+        nonlocal downstream_called
+        downstream_called = True
+        await receive()
+        await send({"type": "http.response.start", "status": 204, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def receive():
+        return {"type": "http.request", "body": b"12345", "more_body": False}
+
+    messages = []
+
+    async def send(message) -> None:
+        messages.append(message)
+
+    scope = {
+        "type": "http",
+        "path": path,
+        "method": "POST",
+        "headers": [(b"content-type", content_type.encode("ascii"))],
+    }
+    await UploadBodyLimitMiddleware(
+        downstream,
+        max_bytes=8,
+        max_api_bytes=4,
+    )(scope, receive, send)
+
+    assert messages[0]["status"] == 413
+    assert not any(message.get("status") == 204 for message in messages)
+
+
+@pytest.mark.anyio
+async def test_api_body_limit_rejects_oversize_before_unreading_downstream_response() -> None:
+    from sokrat.modules.content.upload_limits import UploadBodyLimitMiddleware
+
+    downstream_called = False
+    chunks = [b"1234", b"5"]
+    messages = []
+
+    async def downstream(scope, receive, send) -> None:
+        nonlocal downstream_called
+        downstream_called = True
+        await send({"type": "http.response.start", "status": 204, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def receive():
+        if chunks:
+            return {
+                "type": "http.request",
+                "body": chunks.pop(0),
+                "more_body": bool(chunks),
+            }
+        return {"type": "http.disconnect"}
+
+    async def send(message) -> None:
+        messages.append(message)
+
+    scope = {
+        "type": "http",
+        "path": "/api/v1/example",
+        "method": "POST",
+        "headers": [(b"content-type", b"text/plain")],
+    }
+    await UploadBodyLimitMiddleware(downstream, max_api_bytes=4)(scope, receive, send)
+
+    assert not downstream_called
     assert messages[0]["status"] == 413
 
-    called = False
-    messages.clear()
-    scope["headers"] = [(b"content-length", b"5")]
-    await UploadBodyLimitMiddleware(downstream, max_bytes=4)(scope, receive, send)
-    assert not called
+
+@pytest.mark.parametrize(
+    ("length_values", "expected_status", "expected_code"),
+    [
+        ([], 411, "CONTENT_LENGTH_REQUIRED"),
+        ([b"not-a-number"], 400, "INVALID_CONTENT_LENGTH"),
+        ([b"4", b"5"], 400, "INVALID_CONTENT_LENGTH"),
+    ],
+)
+@pytest.mark.anyio
+async def test_multipart_upload_requires_one_valid_length_before_dispatch(
+    length_values: list[bytes],
+    expected_status: int,
+    expected_code: str,
+) -> None:
+    from sokrat.modules.content.upload_limits import UploadBodyLimitMiddleware
+
+    downstream_called = False
+    receive_called = False
+    messages = []
+
+    async def downstream(scope, receive, send) -> None:
+        nonlocal downstream_called
+        downstream_called = True
+
+    async def receive():
+        nonlocal receive_called
+        receive_called = True
+        return {"type": "http.request", "body": b"file", "more_body": False}
+
+    async def send(message) -> None:
+        messages.append(message)
+
+    scope = {
+        "type": "http",
+        "path": "/api/v1/author/assets",
+        "method": "POST",
+        "headers": [
+            (b"content-type", b"multipart/form-data; boundary=test"),
+            *((b"content-length", value) for value in length_values),
+        ],
+    }
+    await UploadBodyLimitMiddleware(downstream, max_bytes=8)(scope, receive, send)
+
+    assert messages[0]["status"] == expected_status
+    assert json.loads(messages[1]["body"])["error"]["code"] == expected_code
+    assert not downstream_called
+    assert not receive_called
+
+
+@pytest.mark.anyio
+async def test_api_body_limit_rejects_huge_content_length_without_integer_conversion() -> None:
+    from sokrat.modules.content.upload_limits import UploadBodyLimitMiddleware
+
+    downstream_called = False
+    messages = []
+
+    async def downstream(scope, receive, send) -> None:
+        nonlocal downstream_called
+        downstream_called = True
+
+    async def receive():
+        pytest.fail("An obviously oversized declared body must be rejected before reading.")
+
+    async def send(message) -> None:
+        messages.append(message)
+
+    scope = {
+        "type": "http",
+        "path": "/api/v1/example",
+        "method": "POST",
+        "headers": [(b"content-length", b"9" * 5000)],
+    }
+    await UploadBodyLimitMiddleware(downstream, max_api_bytes=4)(scope, receive, send)
+
     assert messages[0]["status"] == 413
+    assert not downstream_called
+
+
+@pytest.mark.anyio
+async def test_api_body_within_limit_is_replayed_to_downstream() -> None:
+    from sokrat.modules.content.upload_limits import UploadBodyLimitMiddleware
+
+    chunks = [b"ab", b"cd"]
+    received = bytearray()
+    messages = []
+
+    async def downstream(scope, receive, send) -> None:
+        while True:
+            message = await receive()
+            received.extend(message.get("body", b""))
+            if message.get("type") != "http.request" or not message.get("more_body"):
+                break
+        await send({"type": "http.response.start", "status": 204, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def receive():
+        if chunks:
+            return {
+                "type": "http.request",
+                "body": chunks.pop(0),
+                "more_body": bool(chunks),
+            }
+        return {"type": "http.disconnect"}
+
+    async def send(message) -> None:
+        messages.append(message)
+
+    scope = {
+        "type": "http",
+        "path": "/api/v1/example",
+        "method": "POST",
+        "headers": [(b"content-type", b"application/json")],
+    }
+    await UploadBodyLimitMiddleware(downstream, max_api_bytes=4)(scope, receive, send)
+
+    assert bytes(received) == b"abcd"
+    assert messages[0]["status"] == 204

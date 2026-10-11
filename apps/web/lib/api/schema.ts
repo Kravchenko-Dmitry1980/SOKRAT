@@ -341,7 +341,10 @@ export interface paths {
         /** Read conversation history */
         get: operations["listMessages"];
         put?: never;
-        /** Queue a private user message */
+        /**
+         * Queue a private user message
+         * @description Explicit personal diagnosis or treatment requests are rejected with HTTP 422 before the message or job is persisted. At most three queued or running dialogue jobs are allowed per subject across conversations; another non-idempotent submission returns 429 DIALOGUE_QUEUE_LIMIT with Retry-After: 60 and is not persisted.
+         */
         post: operations["submitMessage"];
         delete?: never;
         options?: never;
@@ -486,6 +489,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/exercises/{id}/attempts/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the current learner's latest saved attempt */
+        get: operations["getLatestAttempt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/attempts/{id}": {
         parameters: {
             query?: never;
@@ -566,7 +586,7 @@ export interface paths {
         put?: never;
         /**
          * Upload a local file without URL fetching
-         * @description Accepts PDF (100 MiB), DOCX (50 MiB), or UTF-8 TXT (10 MiB). Total multipart body is limited to 101 MiB and is stored only under a generated private object key.
+         * @description Accepts PDF (100 MiB), DOCX (50 MiB), or UTF-8 TXT (10 MiB). Total multipart body is limited to 101 MiB and is stored only under a generated private object key. The request must include a valid Content-Length header; otherwise the API returns 411.
          */
         post: operations["uploadAuthorAsset"];
         delete?: never;
@@ -932,6 +952,40 @@ export interface paths {
         patch: operations["updateOffer"];
         trace?: never;
     };
+    "/author/editions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List book editions available in the author organization */
+        get: operations["listAuthorEditions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/author/publications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a publication draft for review in the author organization */
+        get: operations["getAuthorPublication"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -950,7 +1004,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            kind: "PdfLocator";
+            kind: "pdf";
             pdf_page_index: number;
             printed_page_label: string | null;
             /** Format: uuid */
@@ -961,7 +1015,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            kind: "TextLocator";
+            kind: "text";
             /** Format: uuid */
             chapter_id: string;
             paragraph_index: number;
@@ -971,7 +1025,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            kind: "MediaLocator";
+            kind: "media";
             /** Format: uuid */
             media_id: string;
             start_ms: number;
@@ -985,6 +1039,7 @@ export interface components {
             fragment_id?: string;
             locator: components["schemas"]["Locator"];
             selected_text?: string;
+            time_ms?: number;
         };
         ConversationInput: {
             /** Format: uuid */
@@ -1037,6 +1092,7 @@ export interface components {
             status: "queued" | "searching" | "answering" | "completed" | "insufficient_sources" | "limited" | "unavailable" | "usage_unknown";
             citations: components["schemas"]["Citation"][];
             synthetic: boolean;
+            exercise: components["schemas"]["ExercisePublic"] | null;
         };
         JobView: {
             /** Format: uuid */
@@ -1080,11 +1136,14 @@ export interface components {
                 id: string;
                 text: string;
             }[];
+            sample: string | null;
             synthetic: boolean;
         };
         AttemptInput: {
             exercise_revision: number;
             answer: string;
+            /** @default false */
+            share_with_author: boolean;
         };
         FeedbackView: {
             text: string;
@@ -1092,15 +1151,31 @@ export interface components {
             /** @enum {unknown} */
             reviewer_type: "deterministic" | "ai" | "human";
         };
+        /** AttemptView */
         AttemptView: {
-            /** Format: uuid */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
-            /** Format: uuid */
+            /**
+             * Exercise Id
+             * Format: uuid
+             */
             exercise_id: string;
+            /** Exercise Revision */
             exercise_revision: number;
-            /** @enum {unknown} */
+            /** Review Version */
+            review_version: number;
+            /**
+             * Status
+             * @enum {string}
+             */
             status: "submitted" | "evaluated" | "awaiting_review" | "reviewed";
+            /** Submitted Answer */
             submitted_answer: string;
+            /** Shared With Author */
+            shared_with_author: boolean;
             feedback: components["schemas"]["FeedbackView"] | null;
         };
         ProgressInput: {
@@ -1175,6 +1250,8 @@ export interface components {
         DialogueCoverage: {
             title: string;
             fragment_ids: string[];
+            /** Format: uuid */
+            course_id: string;
         };
         FragmentView: {
             /** Format: uuid */
@@ -1189,9 +1266,14 @@ export interface components {
             courses: {
                 /** Format: uuid */
                 course_id: string;
+                /** Format: uuid */
+                edition_id: string;
+                /** Format: uuid */
+                resume_lesson_id: string | null;
                 title: string;
-                last_locator?: components["schemas"]["Locator"];
-                pending_attempts?: number;
+                last_locator: components["schemas"]["Locator"] | null;
+                progress_version: number | null;
+                pending_attempts: number;
             }[];
         };
         NoteInput: {
@@ -1210,17 +1292,29 @@ export interface components {
             edition_id: string;
             version: number;
         };
+        MediaAssetView: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {unknown} */
+            media_type: "audio/wav" | "audio/mpeg" | "video/mp4" | "video/webm";
+            duration_ms: number;
+            synthetic: boolean;
+        };
         LessonView: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             course_id: string;
+            /** Format: uuid */
+            edition_id: string;
             revision: number;
             title: string;
             text: string;
             media_refs: string[];
+            media_assets: components["schemas"]["MediaAssetView"][];
             transcript_refs: string[];
             exercise_ids: string[];
+            synthetic: boolean;
         };
         TranscriptView: {
             /** Format: uuid */
@@ -1281,10 +1375,16 @@ export interface components {
             /** Format: uuid */
             resource_id: string;
         };
+        /** CourseDraftInput */
         CourseDraftInput: {
+            /** Title */
             title: string;
-            slug: string;
-            summary: string;
+            /**
+             * Edition Id
+             * Format: uuid
+             */
+            edition_id: string;
+            /** Expected Version */
             expected_version: number;
         };
         CourseDraftView: {
@@ -1296,11 +1396,20 @@ export interface components {
             /** @enum {string} */
             state: "draft" | "published" | "archived";
         };
+        /** LessonDraftInput */
         LessonDraftInput: {
-            /** Format: uuid */
+            /**
+             * Course Id
+             * Format: uuid
+             */
             course_id: string;
+            /** Title */
             title: string;
-            body: string;
+            /** Body Markdown */
+            body_markdown: string;
+            /** Order Index */
+            order_index: number;
+            /** Expected Version */
             expected_version: number;
         };
         LessonDraftView: {
@@ -1316,10 +1425,19 @@ export interface components {
             /** Format: uuid */
             lesson_id: string;
             /** @enum {string} */
-            kind: "choice" | "short_text";
+            kind: "self_check" | "teach_back" | "find_error";
             prompt: string;
-            options?: string[];
-            rubric: string;
+            options?: {
+                id: string;
+                text: string;
+            }[];
+            sample?: string | null;
+            rubric: {
+                expected_option_id?: string | null;
+                acceptable_answer?: string | null;
+                required_concepts: string[];
+                common_errors: string[];
+            };
             expected_version: number;
         };
         ExerciseDraftView: {
@@ -1330,6 +1448,13 @@ export interface components {
             revision: number;
             /** @enum {string} */
             state: "draft" | "published" | "archived";
+            /** Format: uuid */
+            approved_by: string | null;
+            approval_label: string | null;
+            /** Format: date-time */
+            approved_at: string | null;
+            /** Format: date-time */
+            published_at: string | null;
         };
         PublicationActionInput: {
             reviewer_attestation: string;
@@ -1417,10 +1542,19 @@ export interface components {
             version: number;
             active: boolean;
         };
+        /** OfferUpdateInput */
         OfferUpdateInput: {
+            /** Title */
             title: string;
-            price_kop: number;
-            duration_days: number;
+            /** Capabilities */
+            capabilities: string[];
+            /** Access Duration Days */
+            access_duration_days?: number | null;
+            /** Terms Text */
+            terms_text: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Expected Version */
             expected_version: number;
         };
         SearchHitList: {
@@ -1461,6 +1595,84 @@ export interface components {
                 created_at: string;
             }[];
             next_cursor?: string;
+        };
+        /** AuthorDraftView */
+        AuthorDraftView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Publication Id
+             * Format: uuid
+             */
+            publication_id: string;
+            /**
+             * Resource Type
+             * @enum {string}
+             */
+            resource_type: "course" | "lesson" | "exercise";
+            /** Revision */
+            revision: number;
+            /** Title */
+            title: string;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "draft" | "approved" | "published" | "archived";
+            /** Approved By */
+            approved_by: string | null;
+            /** Published At */
+            published_at: string | null;
+        };
+        /** AuthorEditionList */
+        AuthorEditionList: {
+            /** Items */
+            items: components["schemas"]["AuthorEditionView"][];
+        };
+        /** AuthorEditionView */
+        AuthorEditionView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Is Published */
+            is_published: boolean;
+        };
+        /** AuthorPublicationDetail */
+        AuthorPublicationDetail: {
+            item: components["schemas"]["AuthorDraftView"];
+            /** Content Snapshot */
+            content_snapshot: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** AuthorPublicationList */
+        AuthorPublicationList: {
+            /** Items */
+            items: components["schemas"]["AuthorDraftView"][];
+        };
+        /** PublicationApprovalInput */
+        PublicationApprovalInput: {
+            /** Reviewer Attestation */
+            reviewer_attestation: string;
+            /** Expected Version */
+            expected_version: number;
+        };
+        /** PublicationVersionInput */
+        PublicationVersionInput: {
+            /** Expected Version */
+            expected_version: number;
         };
     };
     responses: {
@@ -2236,6 +2448,7 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                "Idempotency-Key": string;
             };
             path: {
                 id: string;
@@ -2263,7 +2476,17 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
-            429: components["responses"]["Error"];
+            /** @description Subject queue cap; request was not persisted. */
+            429: {
+                headers: {
+                    /** @description Retry after this many seconds. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             503: components["responses"]["Error"];
         };
     };
@@ -2541,6 +2764,31 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    getLatestAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest attempt, or null when the learner has not submitted this revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptView"] | null;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     getAttempt: {
         parameters: {
             query?: never;
@@ -2684,7 +2932,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AuthorMaterialsView"];
+                    "application/json": components["schemas"]["AuthorPublicationList"];
                 };
             };
             400: components["responses"]["Error"];
@@ -2727,6 +2975,7 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            411: components["responses"]["Error"];
             413: components["responses"]["Error"];
             415: components["responses"]["Error"];
             422: components["responses"]["Error"];
@@ -2790,7 +3039,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CourseDraftView"];
+                    "application/json": components["schemas"]["AuthorDraftView"];
                 };
             };
             400: components["responses"]["Error"];
@@ -2826,7 +3075,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CourseDraftView"];
+                    "application/json": components["schemas"]["AuthorDraftView"];
                 };
             };
             400: components["responses"]["Error"];
@@ -2860,7 +3109,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LessonDraftView"];
+                    "application/json": components["schemas"]["AuthorDraftView"];
                 };
             };
             400: components["responses"]["Error"];
@@ -2896,7 +3145,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LessonDraftView"];
+                    "application/json": components["schemas"]["AuthorDraftView"];
                 };
             };
             400: components["responses"]["Error"];
@@ -2992,7 +3241,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PublicationActionInput"];
+                "application/json": components["schemas"]["PublicationApprovalInput"];
             };
         };
         responses: {
@@ -3002,7 +3251,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PublicationView"];
+                    "application/json": components["schemas"]["AuthorDraftView"];
                 };
             };
             400: components["responses"]["Error"];
@@ -3028,7 +3277,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PublicationActionInput"];
+                "application/json": components["schemas"]["PublicationVersionInput"];
             };
         };
         responses: {
@@ -3038,7 +3287,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PublicationView"];
+                    "application/json": components["schemas"]["AuthorDraftView"];
                 };
             };
             400: components["responses"]["Error"];
@@ -3064,7 +3313,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PublicationActionInput"];
+                "application/json": components["schemas"]["PublicationVersionInput"];
             };
         };
         responses: {
@@ -3074,7 +3323,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PublicationView"];
+                    "application/json": components["schemas"]["AuthorDraftView"];
                 };
             };
             400: components["responses"]["Error"];
@@ -3433,6 +3682,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfferView"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listAuthorEditions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorEditionList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getAuthorPublication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorPublicationDetail"];
                 };
             };
             400: components["responses"]["Error"];

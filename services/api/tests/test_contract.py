@@ -41,11 +41,14 @@ EXPECTED_OPERATIONS = {
     ("get", "/media/{id}/captions"),
     ("get", "/exercises/{id}"),
     ("post", "/exercises/{id}/attempts"),
+    ("get", "/exercises/{id}/attempts/latest"),
     ("get", "/attempts/{id}"),
     ("post", "/teacher-questions"),
     ("get", "/teacher-questions"),
     ("post", "/teacher-questions/{id}/replies"),
     ("get", "/author/materials"),
+    ("get", "/author/editions"),
+    ("get", "/author/publications/{id}"),
     ("post", "/author/assets"),
     ("post", "/author/imports"),
     ("post", "/author/courses"),
@@ -118,6 +121,18 @@ def test_public_exercise_contract_never_exposes_rubric_or_answer() -> None:
     forbidden = {"answer", "correct_answer", "correct_option", "rubric", "expected_answer"}
 
     assert forbidden.isdisjoint(properties)
+
+
+def test_latest_attempt_contract_is_nullable_and_requires_course_access() -> None:
+    spec = load_spec()
+    operation = spec["paths"]["/exercises/{id}/attempts/latest"]["get"]
+    schema = operation["responses"]["200"]["content"]["application/json"]["schema"]
+
+    assert operation["x-required-capability"] == "lesson.read"
+    assert schema["oneOf"] == [
+        {"$ref": "#/components/schemas/AttemptView"},
+        {"type": "null"},
+    ]
 
 
 def test_anonymous_endpoints_do_not_inherit_session_security() -> None:

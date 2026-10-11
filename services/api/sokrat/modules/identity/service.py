@@ -17,7 +17,15 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session as DatabaseSession
 
 from ...config import Settings
-from .models import Invitation, LoginSession, LoginThrottle, ResetToken, RoleAssignment, Subject
+from .models import (
+    Invitation,
+    LoginSession,
+    LoginThrottle,
+    Membership,
+    ResetToken,
+    RoleAssignment,
+    Subject,
+)
 
 SESSION_COOKIE = "sokrat_session"
 PRE_SESSION_COOKIE = "sokrat_pre_session"
@@ -290,6 +298,7 @@ def create_invitation(
     role: str,
     expires_at: datetime,
     actor_id: UUID,
+    org_id: UUID,
 ) -> tuple[Invitation, str]:
     now = utc_now()
     if expires_at.tzinfo is None or not now < expires_at <= now + INVITATION_MAX_AGE:
@@ -308,10 +317,26 @@ def create_invitation(
     elif subject.is_active or subject.login is not None:
         raise IdentityConflict("Invitation subject is not a pending account")
 
+    active_invitation = db.scalar(
+        select(Invitation)
+        .where(
+            Invitation.subject_id == subject_id,
+            Invitation.used_at.is_(None),
+            Invitation.revoked_at.is_(None),
+            Invitation.expires_at > now,
+        )
+        .order_by(Invitation.created_at.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    if active_invitation is not None and active_invitation.org_id != org_id:
+        raise IdentityConflict("An active invitation already belongs to another organization")
+
     db.execute(
         update(Invitation)
         .where(
             Invitation.subject_id == subject_id,
+            Invitation.org_id == org_id,
             Invitation.used_at.is_(None),
             Invitation.revoked_at.is_(None),
         )
@@ -320,6 +345,7 @@ def create_invitation(
 
     raw_token = secrets.token_urlsafe(32)
     invitation = Invitation(
+        org_id=org_id,
         subject_id=subject_id,
         role=role,
         token_hash=_digest(settings, "invitation", raw_token),
@@ -373,6 +399,14 @@ def accept_invitation(
     subject.password_hash = hash_password(password)
     subject.is_active = True
     subject.assignments.append(RoleAssignment(role=invitation.role))
+    if invitation.org_id is not None:
+        db.add(
+            Membership(
+                org_id=invitation.org_id,
+                subject_id=subject.id,
+                role=invitation.role,
+            )
+        )
     invitation.used_at = now
     db.execute(
         update(Invitation)

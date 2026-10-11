@@ -3,6 +3,7 @@ import type { components } from "./schema";
 export type BookLanding = components["schemas"]["BookLanding"];
 export type EditionManifest = components["schemas"]["EditionManifest"];
 export type EntitlementView = components["schemas"]["EntitlementView"];
+export type FragmentView = components["schemas"]["FragmentView"];
 
 export class ContentRequestError extends Error {
   readonly code: string;
@@ -67,6 +68,22 @@ export async function getEditionManifest(editionId: string): Promise<EditionMani
   }
   if (!response.ok) throw await readError(response);
   return (await response.json()) as EditionManifest;
+}
+
+export async function getPermittedFragment(fragmentId: string): Promise<FragmentView> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/fragments/${encodeURIComponent(fragmentId)}`, {
+      method: "GET",
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    });
+  } catch {
+    throw new ContentRequestError("SERVICE_UNAVAILABLE");
+  }
+  if (!response.ok) throw await readError(response);
+  return (await response.json()) as FragmentView;
 }
 
 export async function redeemAccessCode(rawCode: string): Promise<EntitlementView> {

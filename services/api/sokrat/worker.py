@@ -37,6 +37,7 @@ from .modules.content.models import (
     SourceFragment,
 )
 from .modules.content.storage import PrivateObjectMissing, PrivateObjectStorage
+from .modules.dialogue.service import run_dialogue_once
 from .modules.operations.jobs import (
     LEASE_SECONDS,
     JobLease,
@@ -365,7 +366,7 @@ def run_once(engine: Engine, settings: Settings, worker_id: str | None = None) -
             with Session(engine) as db:
                 lease = claim_next_job(db, worker_id)
             if lease is None:
-                return False
+                return run_dialogue_once(engine, settings, worker_id)
             heartbeat = threading.Thread(
                 target=_run_heartbeat,
                 args=(engine, lease, stop, lost),

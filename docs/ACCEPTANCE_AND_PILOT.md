@@ -1,6 +1,6 @@
 # Приёмка и пилот
 
-На 09.10.2026 подготовлен пакет документации; локально завершены T01–T05. Следующие инженерные, контентные и pilot gates подтверждаются только evidence реализации, не наличием планов.
+Обновлено 11.10.2026. Пакет документации подготовлен; T01–T13 локально проверены на synthetic fixtures. T14 частично закрыта; T15 прошла structural offline evaluation на synthetic наборе; T16 ждёт ручной walkthrough владельца. Подробное фактическое состояние — в [FINAL_ACCEPTANCE](FINAL_ACCEPTANCE.md), [LOCAL_TEST_REPORT](LOCAL_TEST_REPORT.md) и [STATUS](STATUS.md).
 
 ## Уровни готовности
 
@@ -33,11 +33,11 @@ M0_LOCAL может быть готов раньше M1. M0_RELEASE дополн
 | A13 | Автор утверждает exact revision; LLM не утверждает; local teacher queue | T12 audit/workflow |
 | A14 | Server state persists; two-tab conflict handled, no fake saved badge | T11 restart/E2E |
 | A15 | Upload/path/SSRF/XSS/type/size/security headers verified | T04: synthetic private upload, private multipart spool, path/MIME/type/size/parser checks PASS; media upload, XSS and complete security-header matrix remain T09/T14. |
-| A16 | Build/types/lint/tests/secret scan/dependency audit реально запущены | T14 command logs with exit codes, limitations |
-| A17 | Backup DB+files restored в отдельный контур с hashes | T14 restore report |
+| A16 | Build/types/lint/tests/secret scan/dependency audit реально запущены | T14 свежий synthetic runner report; semantic security review хранится отдельным Codex Security artifact и не заменяет ручной T16 walkthrough |
+| A17 | Backup DB+files restored в отдельный контур с hashes | T14 synthetic backup/restore report; см. `docs/LOCAL_TEST_REPORT.md` |
 | A18 | QR SVG/PNG independently decoded exact URL, transition, physical sample | T13 automated + human print record |
-| A19 | UI360/768/1440, keyboard/focus/captions/reduced motion/contrast | T14 screenshot matrix + viewed record |
-| A20 | End-to-end F01–F12 и runbook воспроизводимы | T16 FINAL_ACCEPTANCE |
+| A19 | UI360/768/1440, keyboard/focus/captions/reduced motion/contrast | Automated T14 screenshot matrix: 10 screens × 3 widths; focused visual review recorded. PDF iframe is blank in headless Chromium; no PDF rasterization claim. |
+| A20 | End-to-end F01–F12 и runbook воспроизводимы | Partial: automated fixture journeys exist; full manual authenticated walkthrough and final comparison remain open in T16. |
 
 Доказательства с настоящим содержимым/личными данными только `.private/reports/`. В технический отчёт входят количества/идентификаторы тестов и redacted сведения, не цитаты/credentials. При неработающем инструменте писать NOT_RUN/BLOCKED с причиной, не PASS.
 
@@ -58,7 +58,7 @@ M0_LOCAL может быть готов раньше M1. M0_RELEASE дополн
 
 Настройка только на tune; holdout IDs фиксированы до изменения prompts/retrieval. После просмотра неудач holdout не тюнить по тем же примерам, создать новый контрольный набор/версию и сохранить историю. Разделять synthetic/real и offline/live в каждом отчёте.
 
-Черновые цели владельцу/автору: retrieval hit@5 ≥90% на размеченных answerable (числитель cases с ≥1 expected_fragment в top5, знаменатель answerable cases соответствующего split; precision и score публикуются отдельно); validity ссылок100% на возвращённых цитатах и отсутствие answerable success без источников; zero critical access leaks/budget excess. Empty citations не дают vacuous100%: coverage отвеченных cases указывать отдельно. Размер holdout answerable10 означает порог9/10 для синтетики, не статистическую гарантию качества.
+Черновые цели владельцу/автору: retrieval hit@5 ≥90% на размеченных answerable (числитель cases с ≥1 expected_fragment в top5, знаменатель answerable cases соответствующего split; precision и score публикуются отдельно); validity ссылок100% на возвращённых цитатах и отсутствие answerable success без источников; zero critical access leaks/budget excess. Empty citations не дают vacuous100%: coverage отвеченных cases указывать отдельно. Размер holdout answerable10 означает порог9/10 для синтетики, не статистическую гарантию качества. Runner проверяет минимум 90% для overall и holdout отдельно. На текущем наборе: overall 19/20 (95%), tune 10/10, holdout 9/10; после проверки этот holdout нельзя повторно считать слепым для будущих итераций.
 
 Semantic support: человек сверяет утверждения с источником; отдельно научная корректность/клиническая безопасность и методика. «Источник существует» не доказывает истинность. Никаких гарантий нулевых галлюцинаций или отраслевого стандарта из этих черновых целей.
 

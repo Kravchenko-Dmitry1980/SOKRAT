@@ -2,7 +2,7 @@
 
 Интерактивное обучение по книгам и авторским курсам. Первый запланированный пилот — «Искусственный интеллект для стоматологов», научный руководитель А. В. Древаль. Нейросетевой Сократ — обозначенный ИИ-помощник, самостоятельный персонаж.
 
-**Состояние на 09.10.2026: проектный пакет готов, T01 локальный каркас реализован и проверен.** Сейчас доступны только минимальная UI-страница, `GET /api/v1/health`, полный OpenAPI и synthetic локальная PostgreSQL. Вход, книга, уроки, диалог, авторский кабинет и реальные пилотные сценарии ещё не реализованы; доступ реальным участникам не открывать.
+**Состояние на 11.10.2026: T01–T13 реализованы на локальных synthetic данных; T14 частично закрыта, T15 прошла synthetic structural evaluation, T16 остаётся частичной.** Локально доступны reader, lessons, exercises, dialogue, progress, author/admin и QR technical flows. Это не CONTENT_READY и не PILOT_READY: реальная книга, человеческая проверка контента, разрешённый live provider, hosting и ручной полный walkthrough остаются незакрытыми.
 
 ## Локальный запуск
 
@@ -14,7 +14,7 @@ pwsh -NoProfile -File scripts/Start-Local.ps1
 
 Открыть `http://127.0.0.1:3100/`. Health доступен на `http://127.0.0.1:8100/api/v1/health` и через same-origin proxy `http://127.0.0.1:3100/api/v1/health`. Остановить локальные процессы и базу командой `pwsh -NoProfile -File scripts/Stop-Local.ps1`; Docker volume сохраняется. Для браузерного E2E выполнить `npm run e2e`. При отсутствии локального Chromium один раз выполнить `npm --prefix apps/web run e2e:install`.
 
-Продолжение реализации идёт последовательно по [T01–T16](docs/IMPLEMENTATION_PLAN.md). Перед изменением прочитать [AGENTS.md](AGENTS.md), [STATUS](docs/STATUS.md) и текущую запись [IMPLEMENTATION_PROGRESS](docs/IMPLEMENTATION_PROGRESS.md). Текущая следующая карточка — T02.
+Продолжение идёт по [T01–T16](docs/IMPLEMENTATION_PLAN.md). Перед изменением прочитать [AGENTS.md](AGENTS.md), [STATUS](docs/STATUS.md), [HANDOFF_LUNA](docs/HANDOFF_LUNA.md) и текущую карточку. Последний полный локальный runner и 30-session synthetic check прошли; остаются ручной walkthrough T16 и внешние gates B01–B08. Перед изменением кода сверить последний current-diff security report и повторить review после любого нового code diff.
 
 ## Навигация по пакету
 
@@ -23,7 +23,7 @@ pwsh -NoProfile -File scripts/Start-Local.ps1
 | [CONCEPT_AND_SCOPE](docs/CONCEPT_AND_SCOPE.md) | Пользователи, M0/M1, сценарии, коммерческие комплекты, исключения |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | Модули, хранение, потоки, доверие, ресурсы |
 | [CONTRACTS](docs/CONTRACTS.md) | Данные, сервисы, HTTP, состояния и инварианты |
-| [OpenAPI](contracts/openapi.yaml) | Машиночитаемый контракт: 54 пути, все запланированные HTTP операции |
+| [OpenAPI](contracts/openapi.yaml) | Машиночитаемый контракт: 57 путей |
 | [DESIGN_SYSTEM](docs/DESIGN_SYSTEM.md) | Токены, экраны, русский UX, доступность |
 | [SECURITY_AND_COST](docs/SECURITY_AND_COST.md) | Права, приватность, BudgetGuard, угрозы |
 | [IMPLEMENTATION_PLAN](docs/IMPLEMENTATION_PLAN.md) | Конечные карточки T01–T16 и команды проверок |
@@ -33,6 +33,8 @@ pwsh -NoProfile -File scripts/Start-Local.ps1
 | [SOURCES_AND_TOOLS](docs/SOURCES_AND_TOOLS.md) | Проверенный аудит, версии, источники и ограничения |
 | [STATUS](docs/STATUS.md) | Фактический прогресс и внешние блокеры |
 | [HANDOFF_LUNA](docs/HANDOFF_LUNA.md) | Порядок продолжения |
+| [LOCAL_TEST_REPORT](docs/LOCAL_TEST_REPORT.md) | Точная запись последнего synthetic integration run и ограничений |
+| [FINAL_ACCEPTANCE](docs/FINAL_ACCEPTANCE.md) | Матрица фактической приёмки и незакрытых пунктов |
 | [PACKAGE_REVIEW](docs/PACKAGE_REVIEW.md) | Результат первоначальной проверки документационного пакета |
 | [LECTURE_TEMPLATE](docs/templates/LECTURE_TEMPLATE.md) | Сценарий и согласование записи автора |
 | [ADMIN_HANDOFF](docs/templates/ADMIN_HANDOFF.md) | Шаблон приёмки размещения |

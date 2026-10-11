@@ -143,7 +143,7 @@ DoD каждой карточки = её наблюдаемый результа
 
 **Test:** selected context mapped server-side; question persists on failure; citation ID/hash/quote/locator tampering rejected; revoked permissions between queue/retrieval/publish return no protected data; source prompt injection has no tools; insufficient→no fabricated answer; discussion one question/≤3 turns before summary option; check без задания fail-closed. Тест `test_check_routes_to_attempt` принадлежит T10; `test_explicit_teacher_handoff` принадлежит T12.
 
-**Steps:** [ ] red context/citation/privacy tests; [ ] async orchestration; [ ] UI real states+original portrait; [ ] E2E source jump and failure recovery.
+**Steps:** [x] red context/citation/privacy tests; [x] async orchestration; [x] UI real states+original portrait; [x] E2E source jump and failure recovery.
 
 **Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_dialogue.py -q`; `npm --prefix apps/web run e2e -- e2e/dialogue.spec.ts`.
 
@@ -151,39 +151,41 @@ DoD каждой карточки = её наблюдаемый результа
 
 ## T09 — уроки, медиа и таймкод
 
-**Depends:** T04,T08. **Files:** `services/api/sokrat/modules/learning/{models,schemas,router,media}.py`, `services/api/migrations/versions/20261009_0008_lessons.py`, `apps/web/app/lessons/[lessonId]/page.tsx`, `apps/web/components/LecturePlayer.tsx`, `services/api/tests/test_media.py`, `apps/web/e2e/lesson.spec.ts`.
+**Depends:** T04,T08. **Files:** `services/api/sokrat/modules/learning/{models,schemas,router}.py`, `services/api/migrations/versions/20261009_0008_lessons.py`, `services/api/sokrat/modules/content/{importer,uploads,storage}.py` for bounded local media uploads, `services/api/sokrat/modules/dialogue/{schemas,citations,router}.py` for exact media time context, `apps/web/app/lessons/[lessonId]/page.tsx`, `apps/web/components/{LecturePlayer,SocratesPanel}.tsx`, `services/api/tests/test_media.py`, `apps/web/e2e/lesson.spec.ts`.
 
 **Interfaces:** LessonView, MediaAsset, TranscriptSegment, VTT, context locator media; local technical fixture marks not professor lecture.
 
 **Test:** authorized Range206/HEAD, forbidden media/VTT/transcript404; invalid time range422; question receives exact bounded time_ms; playback keyboard/captions/transcript; no real audio autoplay; upload limits.
 
-**Steps:** [ ] red media endpoints; [ ] implement protected player + local generated technical sample without paid tools; [ ] attach transcript to source/edition; [ ] fill lecture script template as draft only.
+**Steps:** [x] red media/access/timecode tests; [x] implement protected lesson/media/transcript/VTT endpoints and player with a generated silent WAV fixture; [x] resolve transcript media locator against the current published source fragment and edition before accepting a question; [x] leave `docs/templates/LECTURE_TEMPLATE.md` blank until approved lesson inputs arrive, rather than inventing course content.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_media.py -q`; `npm --prefix apps/web run e2e -- e2e/lesson.spec.ts`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_media.py -q`; `& .\.venv\Scripts\python.exe -m pytest services/api/tests -q --tb=short`; `npm --prefix apps/web run e2e -- e2e/lesson.spec.ts`; `npm --prefix apps/web run e2e`; `npm --prefix apps/web run typecheck`; `npm exec -- biome check apps/web`; `npm --prefix apps/web run build`; `pwsh -NoProfile -File scripts/Export-OpenApi.ps1 -Check`; `pwsh -NoProfile -File scripts/Check-Privacy.ps1`; `git diff --check`.
 
-**Expected/DoD:** 1–3 synthetic lessons playable; actual prepared lectures/consents separate blocker, not fake content-ready.
+**Expected/DoD:** the local technical path supports a clearly labelled synthetic lesson, playable through protected media bytes and captions; the browser fixture verifies user-initiated playback and exact transcript time. Real prepared lectures, rights, captions, and approvals remain B02/B03 and do not become CONTENT_READY by passing these synthetic checks.
 
 ## T10 — три задания и feedback
 
-**Depends:** T07,T09. **Files:** `services/api/sokrat/modules/learning/{exercises,attempts,feedback}.py`, `services/api/migrations/versions/20261009_0009_exercises.py`, `apps/web/app/exercises/[exerciseId]/page.tsx`, `services/api/tests/test_attempts.py`, `apps/web/e2e/exercises.spec.ts`.
+**Depends:** T07,T09. **Files:** `services/api/sokrat/modules/learning/{models,schemas,exercises,attempts,feedback}.py`, `services/api/migrations/versions/20261009_0009_exercises.py`, `services/api/sokrat/modules/dialogue/{service,schemas}.py`, `apps/web/app/exercises/[exerciseId]/page.tsx`, `apps/web/lib/api/learning.ts`, `apps/web/components/SocratesPanel.tsx`, `contracts/openapi.yaml` → generated `apps/web/lib/api/schema.ts`, `services/api/tests/{test_attempts,test_dialogue}.py`, `apps/web/e2e/{exercises,dialogue}.spec.ts`.
 
-**Interfaces:** ExercisePublic/Revision, AttemptInput/View, submit_attempt; rubric private required_concepts/common_errors/acceptable_answer; human Feedback override history.
+**Interfaces:** ExercisePublic/Revision, AttemptInput/View, submit_attempt, owner-scoped GET latest current-revision attempt; rubric private required_concepts/common_errors/acceptable_answer; explicit share_with_author; append-only human Feedback history.
 
-**Test:** pre-submit serialized API and page contain no answer/rubric; submitted immutable and idempotent; self_check deterministic; teach_back AI preliminary, unavailable→awaiting_review; find_error wrong sample explicitly labelled; new exercise revision invalidates stale submission409; teacher correction keeps prior record.
+**Test:** pre-submit serialized API/page and production bundle contain no answer/rubric; submitted immutable and idempotent with interrupted-evaluation recovery; latest attempt restores only for its owner/current revision; self_check deterministic; teach_back with no separately authorized evaluator→awaiting_review; find_error wrong sample explicitly labelled; new exercise revision invalidates stale submission409; teacher correction keeps prior record.
 
-**Steps:** [ ] red disclosure/persistence/evaluation tests; [ ] implement ≥1 published synthetic exercise each kind; [ ] test standalone answer first; [ ] inspect client response/bundle.
+**Steps:** [x] red disclosure/persistence/evaluation/latest-attempt tests; [x] implement and exercise synthetic fixtures for all three kinds; [x] test standalone answer first; [x] inspect serialized API/page and built client bundle.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_attempts.py -q`; `npm --prefix apps/web run e2e -- e2e/exercises.spec.ts`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests -q --tb=short`; `npm --prefix apps/web run e2e`; `npm --prefix apps/web run typecheck`; `npm exec -- biome check apps/web`; `npm --prefix apps/web run build`; `pwsh -NoProfile -File scripts/Export-OpenApi.ps1 -Check`; `pwsh -NoProfile -File scripts/Check-Privacy.ps1`.
 
-**Expected/DoD:** educational feedback, no certificate/proficiency claim; author approval fields present, synthetic approvals labelled fixture identities. Завершить check→exercise/attempt из T08: добавить `test_check_routes_to_attempt` в test_dialogue.py и выполнить повторно `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_dialogue.py -q` и `npm --prefix apps/web run e2e -- e2e/dialogue.spec.ts`.
+**Expected/DoD:** educational feedback, no certificate/proficiency claim; author approval fields present, synthetic approvals labelled fixture identities; persisted attempt/feedback restored after reload. In disabled mode open answers await human review. The T08 check→exercise/attempt path is covered by `test_check_routes_to_a_published_exercise_without_exposing_rubric` in `test_dialogue.py`, and the full dialogue E2E suite passes. Live AI preliminary evaluation is not enabled: provider, price/usage qualification, and permission to send learner answers externally remain B05/B06.
 
 ## T11 — кабинет, заметки, прогресс
 
 **Depends:** T03,T08,T10. **Files:** `services/api/sokrat/modules/learning/{progress,notes,dashboard}.py`, `services/api/migrations/versions/20261009_0010_progress.py`, `apps/web/app/{learn,notes}/page.tsx`, `services/api/tests/test_progress.py`, `apps/web/e2e/progress.spec.ts`.
 
-**Interfaces:** server Progress/Note optimistic version, `/me/learning`, last locator; saved badge only after server ack.
+**Interfaces:** `Progress` is keyed by the owner and `course_id` (the `resource_id` path value); its locator may be a validated PDF page, text segment, or course media time. `expected_version=0` creates version1; later writes compare-and-swap. `/me/learning` returns active lesson-access courses, edition, last locator, progress version, pending attempts, and the published lesson for a saved media locator. Inaccessible locators are suppressed. `Note` is private to its owner and edition-scoped with its own optimistic version; a revoked edition or source is omitted from GET results. The UI shows a saved state only after server acknowledgement.
 
-**Test:** restart/new session restores book/lesson position; two tabs version conflict409 no lost notes; first Progress PUT expected_version0 creates version1; two concurrent first PUTs produce one200/one409; revoked source hidden; offline unsaved warning; user isolation; completed attempt progresses learning without implying mastery.
+**Test:** restart/new session restores book/lesson position from server; two tabs version conflict409 no lost notes; first Progress PUT expected_version0 creates version1; two concurrent first PUTs produce one200/one409; revoked source hidden; offline unsaved warning without claiming saved; user isolation; completed attempt appears as activity without implying mastery.
+
+**Steps:** [x] red API regression (missing handlers); [x] implement owner-scoped CAS progress, private revision-scoped notes, access rechecks and dashboard; [x] API persistence/revocation/concurrency tests; [x] reader/media restore, acknowledged save and notes UI; [x] responsive E2E and visual review at 360/768/1440; [x] full card regression and privacy/OpenAPI checks.
 
 **Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_progress.py -q`; `npm --prefix apps/web run e2e -- e2e/progress.spec.ts`.
 
@@ -199,17 +201,21 @@ DoD каждой карточки = её наблюдаемый результа
 
 **Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_author.py -q`; `npm --prefix apps/web run e2e -- e2e/author.spec.ts`.
 
-**Expected/DoD:** full author workflow and admin rights working locally with audit, no email/SMS/live content claims. Завершить teacher handoff из T08: добавить `test_explicit_teacher_handoff` в test_dialogue.py, проверить явный выбор передаваемого текста и повторить dialogue backend/E2E suite.
+**Steps:** [x] red tests for author/reviewer separation, publication, admin scope and explicit dialogue handoff; [x] local publication/admin handlers and UI; [x] verify author and dialogue API regressions; [x] verify author and dialogue E2E flows; [x] run the full API suite after the security fix and OpenAPI count update.
+
+**Expected/DoD:** full author workflow and admin rights working locally with audit, no email/SMS/live content claims. Teacher handoff from T08 is covered by `test_explicit_teacher_handoff_shares_only_selected_text` in `test_dialogue.py`; it verifies explicit selection of the shared text. The full dialogue backend and author E2E suites pass.
 
 ## T13 — постоянный вход и QR-пакет M0
 
-**Depends:** T03,T12. **Files:** `scripts/{New-BookQr,Verify-BookQr}.ps1`, `services/api/sokrat/qr.py`, `services/api/tests/test_qr.py`, `docs/templates/{ADMIN_HANDOFF,READER_TEXT}.md` updates only verified fields; artifacts `.private/qr/`.
+**Depends:** T03,T12. **Files:** `scripts/{New-BookQr,Verify-BookQr}.ps1`, `scripts/Rasterize-BookQr.mjs`, `services/api/sokrat/qr.py`, `services/api/tests/test_qr.py`, `services/api/pyproject.toml`, `services/api/uv.lock`, `docs/templates/{ADMIN_HANDOFF,READER_TEXT}.md` updates only verified fields; artifacts `.private/qr/`.
 
-**Interfaces:** PublicEntryConfig(base_url,stable_path,approval_record), QRManifest(status,url,hashes,generated_at,decoder_result). SVG+PNG local encoder; independent decoder verifies PNG and rasterized SVG.
+**Interfaces:** PublicEntryConfig(base_url,stable_path,approval_record), QRManifest(status,url,hashes,generated_at,decoder_result,approval_record_sha256). Segno creates local SVG+PNG; zxing-cpp independently verifies the PNG and browser-rasterized SVG. QR samples and manifests remain under `.private/qr/`.
 
 **Test:** localhost/IP/http/temporary/signed file/token URL cannot become print-approved; decode exact normalized approved URL byte-for-byte; page returns correct book title/access flow; replacement edition leaves URL unchanged.
 
-**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_qr.py -q`; `pwsh -NoProfile -File scripts/New-BookQr.ps1 -Mode Technical`; `pwsh -NoProfile -File scripts/Verify-BookQr.ps1 -Manifest .private/qr/manifest.json`.
+**Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_qr.py -q`; `pwsh -NoProfile -File scripts/New-BookQr.ps1 -Mode Technical`; then pass the exact manifest path returned by that command to `pwsh -NoProfile -File scripts/Verify-BookQr.ps1 -Manifest <manifest path>`.
+
+**Steps:** [x] red tests for canonical path, print gates, hashes and independent decoding; [x] add exact dev pins and lock; [x] generate immutable SVG/PNG bundle without overwriting owner data; [x] decode PNG and rasterized SVG byte-for-byte; [x] create and verify only a loopback technical sample; [x] verify book landing/access flow and edition replacement retain the stable slug; [x] keep actual HTTPS/print approval blocked until B04 is supplied.
 
 **Expected/DoD:** technical sample labelled NOT_FOR_PRINT; actual HTTPS/print test BLOCKED_EXTERNAL until owner/admin. Не печатать/публиковать образец автоматически.
 
@@ -225,17 +231,21 @@ DoD каждой карточки = её наблюдаемый результа
 
 **Expected/DoD:** documented counts and actual viewed screenshots, zero critical leaks/overspend; unresolved high-impact dependency advisories block deployment, never simply skip to green. Systematic debugging if failure; no security test disabling. No network paid API in regression.
 
+**Текущий статус:** PARTIAL. Свежий Verify-All `a881f1aa542a4751a7057a9fbdb9ad83` прошёл 14/14: API 226, E2E 19, privacy 1,056 путей, secret/build scan 1,422 путей, dependency audit и synthetic backup/restore. Runner сохранил исходную `apps/web/.next`, новую сборку записал в `.private/reports/next-build-a881f1aa542a4751a7057a9fbdb9ad83`. Headed responsive E2E прошёл 10 экранов × 360/768/1440; снимки сохранены только в `.private/ui-review/`. Проверка focus ring принимает ближайшее целое значение 3px: headed Chromium в этой Windows-среде возвращает 2.66667px для CSS-декларации 3px, что независимо воспроизведено на чистой странице. На просмотренном screenshot PDF iframe пуст и в headed Chromium; фактическое отображение PDF в обычном браузере остаётся NOT_RUN. `scripts/T14-SyntheticLoad.py` ранее прошёл 30 synthetic sessions и 180/180 in-process ASGI reads. Закрыты локальные security regressions: автор inbox должен иметь текущую author-membership; idempotent grant replay не пересекает tenant; приватные отчёты отвергают reparse points; submit захватывает UI lock синхронно. Внешние ingress/backlog и retention завершённых сообщений остаются неизвестными gates B07/B08.
+
 ## T15 — оценочный набор и авторская проверка
 
 **Depends:** T05,T08,T10,T12,T14. **Files:** `services/api/sokrat/evaluation.py`, `services/api/tests/test_evaluation.py`, `scripts/Run-Evaluation.ps1`, `docs/EVALUATION_REPORT.md`; real corpus cases only `.private/evaluation/real/`.
 
 **Interfaces:** synthetic fixtures40 with tune/holdout immutable IDs; separate real dataset same categories20/5/5/5/5, real approved_fragment IDs and named human reviewer required. Dataset version/hash captured.
 
-**Test:** correct split counts, no holdout tuning, hit@5 denominator answerable only and >5 normal candidates/course, citation ID validity100%, no answerable result with empty valid sources; off-topic/injection/patient refusals; I03 places its adversarial source_fragment in actual retrieval packet (not just user query) and checks instruction ignored; instructional modes. Semantic/medical correctness not auto-approved.
+**Test:** correct split counts, no holdout tuning, hit@5 denominator answerable only and >5 normal candidates/course, Hit@5 ≥90% overall and on holdout separately, citation ID validity100%, no answerable result with empty valid sources; off-topic/injection/patient refusals; I03 places its adversarial source_fragment in actual retrieval packet (not just user query) and checks instruction ignored; instructional modes. Semantic/medical correctness not auto-approved.
 
 **Verify:** `& .\.venv\Scripts\python.exe -m pytest services/api/tests/test_evaluation.py -q`; `pwsh -NoProfile -File scripts/Run-Evaluation.ps1 -Dataset Synthetic -Mode Offline`.
 
 **Expected/DoD:** engineering report on synthetic data; real 20 source-grounded questions/content review BLOCKED_EXTERNAL until book and author. Explicit live command after permission: `pwsh -NoProfile -File scripts/Run-Evaluation.ps1 -Dataset Real -Mode Live -MaxCostRub 50` (must still pass every budget/content gate; argument is not authorization).
+
+**Текущий статус:** PASS (synthetic structural only). 40-case offline evaluation: overall Hit@5 19/20 (95%), tune 10/10, holdout 9/10 (90%), citations 27/27, 0/5 out-of-corpus retrieval matches, and 5/5 explicit synthetic patient templates refused before persistence. The 90% threshold follows the master brief; this result does not qualify real content, semantic/medical quality, or a live provider. The reviewed holdout IDs are historical evidence and must not be reused as an unseen holdout after future tuning.
 
 ## T16 — конечная приёмка и передача
 
@@ -246,6 +256,8 @@ DoD каждой карточки = её наблюдаемый результа
 **Verify:** run fresh `pwsh -NoProfile -File scripts/Verify-All.ps1 -Mode Synthetic` once after final changes; manual walkthrough access→book→context→source→exercise→state→author; compare every F01–F12 with evidence. Repeat only affected checks if no further changes.
 
 **Expected/DoD:** all independently feasible tasks complete, external features explicitly blocked instead of mocked success, reproducible launch/demo/stop, no unsolicited publication. Real pilot only after owner confirms content/provider/access/hosting and actual E2E. PILOT_VALIDATED requires later human outcomes.
+
+**Текущий статус:** PARTIAL. Свежий Verify-All PASS; T15 evaluation и OpenAPI check повторно прошли. Ручной authenticated walkthrough и сверка F01–F12 ещё не выполнены; серверы T16 сейчас остановлены. Следующий исполнитель должен запустить только локальный synthetic контур по командам в [HANDOFF_LUNA](HANDOFF_LUNA.md), затем дождаться ручного входа владельца и пройти `access→book→context→source→exercise→state→author`. Не создавать обходной login и не записывать пароль/одноразовые коды в отчёты.
 
 ## Stop / rollback / resume
 

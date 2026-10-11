@@ -30,6 +30,7 @@ class ChapterView(BaseModel):
 class DialogueCoverage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    course_id: UUID
     title: str
     fragment_ids: list[UUID]
 

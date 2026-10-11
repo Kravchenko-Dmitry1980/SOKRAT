@@ -314,7 +314,9 @@ def edition_manifest(
             )
             .order_by(SourceFragment.id)
         ).all()
-        coverage.append(DialogueCoverage(title=course.title, fragment_ids=fragments))
+        coverage.append(
+            DialogueCoverage(course_id=course.id, title=course.title, fragment_ids=fragments)
+        )
 
     return EditionManifest(
         edition_id=edition.id,

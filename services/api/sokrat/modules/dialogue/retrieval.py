@@ -11,7 +11,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import delete, desc, func, literal_column, select, text
+from sqlalchemy import case, delete, desc, func, literal_column, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -28,7 +28,7 @@ from ..identity.router import get_db, get_subject
 from .models import RetrievalCache
 from .schemas import SearchHit, SearchHitList
 
-RETRIEVAL_VERSION = "fts-ru-simple-v1"
+RETRIEVAL_VERSION = "fts-ru-sufficient-v2"
 MAX_SEARCH_HITS = 5
 MAX_SNIPPET_CHARS = 600
 CACHE_TTL = timedelta(minutes=15)
@@ -80,17 +80,25 @@ def _normalize_query(value: str) -> str:
     return normalized
 
 
-def _query_hash(normalized_query: str) -> str:
-    return hashlib.sha256(normalized_query.casefold().encode("utf-8")).hexdigest()
+def _query_hash(normalized_query: str, *, require_sufficient: bool) -> str:
+    retrieval_mode = "dialogue-sufficiency-v1" if require_sufficient else "search-v1"
+    payload = f"{retrieval_mode}\0{normalized_query.casefold()}"
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _query_term_expressions(normalized_query: str) -> list[tuple[str, str, object]]:
+    terms = list(dict.fromkeys(re.findall(r"[^\W_]+", normalized_query, flags=re.UNICODE)))
+    result: list[tuple[str, str, object]] = []
+    for term in terms:
+        configuration = "russian" if re.search(r"[А-Яа-яЁё]", term) else "simple"
+        query = func.plainto_tsquery(literal_column(f"'{configuration}'::regconfig"), term)
+        result.append((term, configuration, query))
+    return result
 
 
 def _query_expression(normalized_query: str):
-    terms = list(dict.fromkeys(re.findall(r"[^\W_]+", normalized_query, flags=re.UNICODE)))
     expressions = [
-        func.plainto_tsquery(literal_column("'russian'::regconfig"), term).op("||")(
-            func.plainto_tsquery(literal_column("'simple'::regconfig"), term)
-        )
-        for term in terms
+        query for _term, _configuration, query in _query_term_expressions(normalized_query)
     ]
     while len(expressions) > 1:
         expressions = [
@@ -98,6 +106,25 @@ def _query_expression(normalized_query: str):
             for index in range(0, len(expressions) - 1, 2)
         ] + (expressions[-1:] if len(expressions) % 2 else [])
     return expressions[0]
+
+
+def _has_sufficient_source_support(normalized_query: str):
+    term_queries = _query_term_expressions(normalized_query)
+    if not term_queries:
+        return False
+
+    body_matches = [
+        SourceFragment.search_vector.op("@@")(query)
+        for _term, _configuration, query in term_queries
+    ]
+    body_match_count = sum(case((matches, 1), else_=0) for matches in body_matches)
+    title_matches = [
+        func.to_tsvector(literal_column(f"'{configuration}'::regconfig"), SourceFragment.title).op(
+            "@@"
+        )(query)
+        for _term, configuration, query in term_queries
+    ]
+    return or_(body_match_count >= 2, or_(*title_matches))
 
 
 def _snippet(text: str, query: str) -> str:
@@ -181,6 +208,8 @@ def _ranked_fragments(
     scope: AccessScope,
     publication_revision: int,
     normalized_query: str,
+    *,
+    require_sufficient: bool,
 ) -> list[SourceFragment]:
     query_expression = _query_expression(normalized_query)
     rank = func.ts_rank_cd(SourceFragment.search_vector, query_expression)
@@ -189,6 +218,7 @@ def _ranked_fragments(
         .where(
             *_scope_predicates(course, scope, publication_revision),
             SourceFragment.search_vector.op("@@")(query_expression),
+            *((_has_sufficient_source_support(normalized_query),) if require_sufficient else ()),
         )
         .order_by(desc(rank), SourceFragment.id.asc())
         .limit(MAX_SEARCH_HITS)
@@ -262,6 +292,8 @@ def retrieve(
     course_id: UUID,
     query: str,
     edition_id: UUID | None = None,
+    *,
+    require_sufficient: bool = False,
 ) -> RetrievalPacket:
     """Authorize first, then return at most five verified current-edition hits."""
     normalized_query = _normalize_query(query)
@@ -275,7 +307,7 @@ def retrieve(
     if publication_revision is None:
         raise ResourceNotFound("Resource not found.")
 
-    query_hash = _query_hash(normalized_query)
+    query_hash = _query_hash(normalized_query, require_sufficient=require_sufficient)
     now = datetime.now(UTC)
     _maintain_cache(db, scope.subject_id, now)
     cache = db.scalar(
@@ -308,7 +340,14 @@ def retrieve(
                 cache_hit=True,
             )
 
-    ranked = _ranked_fragments(db, course, scope, publication_revision, normalized_query)
+    ranked = _ranked_fragments(
+        db,
+        course,
+        scope,
+        publication_revision,
+        normalized_query,
+        require_sufficient=require_sufficient,
+    )
     hits = tuple(_make_hit(fragment, normalized_query) for fragment in ranked)
     _store_cache(
         db,
@@ -331,6 +370,31 @@ def retrieve(
         hits=hits,
         cache_hit=False,
     )
+
+
+def retrieve_context_hit(
+    db: Session,
+    subject: Subject,
+    course_id: UUID,
+    edition_id: UUID,
+    fragment_id: UUID,
+) -> RetrievalHit:
+    """Reauthorize and load one exact current fragment selected by the learner."""
+    course, scope = authorize_course(db, subject, course_id, "corpus.read")
+    if course.edition_id != edition_id:
+        raise ResourceNotFound("Resource not found.")
+    publication_revision = current_published_revision(db, course)
+    if publication_revision is None:
+        raise ResourceNotFound("Resource not found.")
+    fragment = db.scalar(
+        select(SourceFragment).where(
+            SourceFragment.id == fragment_id,
+            *_scope_predicates(course, scope, publication_revision),
+        )
+    )
+    if fragment is None:
+        raise ResourceNotFound("Resource not found.")
+    return _make_hit(fragment, "")
 
 
 router = APIRouter(prefix="/api/v1")
