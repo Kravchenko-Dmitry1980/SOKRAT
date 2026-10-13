@@ -495,3 +495,7 @@ T16 remains PARTIAL. The owner reports `/admin` is open and has the steps to iss
 ## 2026-10-13 Next metadata restoration follow-up
 
 A fresh isolated production build exposed that Next rewrote tracked `apps/web/next-env.d.ts` to point at the temporary `.next-verify-*` directory. `scripts/Verify-All.ps1` now snapshots the pre-build bytes and only restores the file when its full diff is exactly the two generated paths for the current run; unexpected changes fail closed. The original file was restored, and full synthetic Verify-All `06514c7a31164a5cb1308ac6c486ac6c` passed 14/14: API 283/283 (104 Alembic warnings), Playwright 30/30, Vitest 23/23, lint/format/typecheck/build, privacy/secret scans, dependency audit, and synthetic backup/restore. The runner restored both `next-env.d.ts` and `tsconfig.json`; existing `.next` stayed in place. T16 remains PARTIAL pending owner UI redemption and protected reader walkthrough. Verified source snapshot commit: `fa675fc` (local only; no push).
+
+## 2026-10-13 repeat contract and T15 verification
+
+OpenAPI validation passed at 3.1.0 with 58 paths and a matching generated TypeScript schema. The offline synthetic evaluator passed 3/3 tests over 40 fixtures: 19/20 overall and 9/10 holdout Hit@5, citations 27/27, out-of-corpus matches 0/5, and fixed synthetic patient-policy refusals 5/5. No model/provider call occurred; `docs/EVALUATION_REPORT.md` records this run. Real-content/semantic review remains external and human-gated.

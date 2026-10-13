@@ -271,7 +271,7 @@ DoD каждой карточки = её наблюдаемый результа
 
 **Expected/DoD:** engineering report on synthetic data; real 20 source-grounded questions/content review BLOCKED_EXTERNAL until book and author. Explicit live command after permission: `pwsh -NoProfile -File scripts/Run-Evaluation.ps1 -Dataset Real -Mode Live -MaxCostRub 50` (must still pass every budget/content gate; argument is not authorization).
 
-**Текущий статус:** PASS (synthetic structural only). 40-case offline evaluation: overall Hit@5 19/20 (95%), tune 10/10, holdout 9/10 (90%), citations 27/27, 0/5 out-of-corpus retrieval matches, and 5/5 explicit synthetic patient templates refused before persistence. The 90% threshold follows the master brief; this result does not qualify real content, semantic/medical quality, or a live provider. The reviewed holdout IDs are historical evidence and must not be reused as an unseen holdout after future tuning.
+**Текущий статус:** PASS (synthetic structural only). 40-case offline evaluation: overall Hit@5 19/20 (95%), tune 10/10, holdout 9/10 (90%), citations 27/27, 0/5 out-of-corpus retrieval matches, and 5/5 explicit synthetic patient templates refused before persistence. The 90% threshold follows the master brief; this result does not qualify real content, semantic/medical quality, or a live provider. The reviewed holdout IDs are historical evidence and must not be reused as an unseen holdout after future tuning. A fresh offline rerun on 2026-10-13 passed 3/3 evaluator tests; OpenAPI 3.1/58 paths and generated TypeScript schema matched. No model/provider call occurred.
 
 ## T16 — конечная приёмка и передача
 
