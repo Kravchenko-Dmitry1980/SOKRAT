@@ -33,7 +33,7 @@ export default function ActivatePage() {
         login,
         password,
       });
-      window.location.assign("/");
+      window.location.assign("/learn");
     } catch (cause) {
       setError(
         cause instanceof IdentityRequestError

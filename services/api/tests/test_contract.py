@@ -69,7 +69,9 @@ EXPECTED_OPERATIONS = {
     ("post", "/admin/activation-codes"),
     ("get", "/admin/usage"),
     ("get", "/admin/audit"),
+    ("get", "/admin/resources"),
     ("get", "/admin/offers"),
+    ("post", "/admin/offers"),
     ("patch", "/admin/offers/{id}"),
 }
 
@@ -142,6 +144,36 @@ def test_anonymous_endpoints_do_not_inherit_session_security() -> None:
     assert spec["paths"]["/books/{slug}"]["get"]["security"] == []
 
 
+def test_sensitive_identity_responses_are_documented_as_private_no_store() -> None:
+    spec = load_spec()
+    expected_header = {"$ref": "#/components/headers/CacheControlPrivateNoStore"}
+    operations = {
+        ("get", "/auth/csrf"),
+        ("post", "/auth/login"),
+        ("post", "/auth/logout"),
+        ("get", "/me"),
+        ("post", "/auth/accept-invite"),
+        ("post", "/auth/reset-password"),
+        ("post", "/admin/invitations"),
+        ("post", "/admin/reset-tokens"),
+    }
+
+    assert spec["components"]["headers"]["CacheControlPrivateNoStore"]["example"] == (
+        "private, no-store"
+    )
+    assert spec["components"]["headers"]["CacheControlPrivateNoStore"]["required"] is True
+    assert spec["components"]["responses"]["Error"]["headers"]["Cache-Control"] == (expected_header)
+    for method, path in operations:
+        for response in spec["paths"][path][method]["responses"].values():
+            resolved_response = response
+            if "$ref" in response:
+                component_name = response["$ref"].rsplit("/", 1)[1]
+                resolved_response = spec["components"]["responses"][component_name]
+            assert resolved_response["headers"]["Cache-Control"] == expected_header, (
+                f"Missing private no-store contract on {method.upper()} {path}"
+            )
+
+
 def test_identity_password_and_login_limits_match_the_contract() -> None:
     schemas = load_spec()["components"]["schemas"]
     expected = {
@@ -177,3 +209,39 @@ def test_author_import_contract_uses_header_idempotency_and_explicit_target() ->
     assert "Idempotency-Key" in headers
     assert {"asset_id", "resource_kind", "resource_id"} <= properties.keys()
     assert "idempotency_key" not in properties
+
+
+def test_admin_offer_creation_contract_is_idempotent_and_has_no_price_or_active_default() -> None:
+    spec = load_spec()
+    operation = spec["paths"]["/admin/offers"]["post"]
+    headers = {parameter["name"] for parameter in operation["parameters"]}
+    assert {"X-CSRF-Token", "Idempotency-Key"} <= headers
+    assert (
+        operation["responses"]["201"]["content"]["application/json"]["schema"]["$ref"]
+        == "#/components/schemas/OfferView"
+    )
+
+    create_schema = spec["components"]["schemas"]["OfferCreateInput"]
+    create_properties = create_schema["properties"]
+    assert set(create_schema["required"]) == {
+        "title",
+        "resource_type",
+        "resource_id",
+        "capabilities",
+        "terms_text",
+    }
+    assert {"is_active", "price_kop", "price"}.isdisjoint(create_properties)
+
+    offer_properties = spec["components"]["schemas"]["OfferView"]["properties"]
+    assert set(offer_properties) == {
+        "id",
+        "title",
+        "version",
+        "resource_type",
+        "resource_id",
+        "edition_id",
+        "capabilities",
+        "access_duration_days",
+        "terms_text",
+        "is_active",
+    }

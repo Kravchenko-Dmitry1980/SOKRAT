@@ -16,7 +16,7 @@ from alembic import command
 from alembic.config import Config
 from argon2 import PasswordHasher, Type
 from fastapi import FastAPI
-from sqlalchemy import Engine, create_engine, event, inspect, select
+from sqlalchemy import Engine, create_engine, delete, event, inspect, select
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema
 
@@ -85,6 +85,45 @@ def identity_schema() -> Iterator[tuple[str, Engine, FastAPI]]:
         root_engine.dispose()
 
 
+@pytest.fixture
+def fresh_identity_schema() -> Iterator[tuple[str, Engine, FastAPI]]:
+    """Give stateful identity issuance tests a schema isolated from this module."""
+    settings = Settings()
+    if settings.database_url is None:
+        pytest.skip("Project-local PostgreSQL is not configured")
+
+    schema = f"test_identity_{uuid4().hex}"
+    root_engine = create_database_engine(settings)
+    test_engine: Engine | None = None
+    try:
+        with root_engine.begin() as connection:
+            connection.execute(CreateSchema(schema))
+
+        test_engine = create_engine(
+            settings.database_url.get_secret_value(),
+            pool_pre_ping=True,
+            connect_args={"connect_timeout": 5, "options": f"-c search_path={schema}"},
+        )
+        alembic = Config(str(PROJECT_ROOT / "services" / "api" / "alembic.ini"))
+        alembic.set_main_option(
+            "script_location", str(PROJECT_ROOT / "services" / "api" / "migrations")
+        )
+        with test_engine.connect() as migration_connection:
+            alembic.attributes["connection"] = migration_connection
+            command.upgrade(alembic, "head")
+        test_app = create_app(
+            settings=settings.model_copy(update={"local_origin": ORIGIN}),
+            database_engine=test_engine,
+        )
+        yield schema, test_engine, test_app
+    finally:
+        if test_engine is not None:
+            test_engine.dispose()
+        with root_engine.begin() as connection:
+            connection.exec_driver_sql(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+        root_engine.dispose()
+
+
 def seed_subject(engine: Engine, login: str, *, role: str = "reader") -> Subject:
     password_hash = PasswordHasher(type=Type.ID).hash(TEST_PASSWORD)
     subject = Subject(login=login, display_name=login, password_hash=password_hash, is_active=True)
@@ -106,6 +145,12 @@ def seed_admin_org(engine: Engine, login: str) -> tuple[Subject, Organization]:
         session.commit()
         session.refresh(organization)
     return subject, organization
+
+
+def add_org_member(engine: Engine, org_id: UUID, subject_id: UUID, role: str = "reader") -> None:
+    with Session(engine) as session:
+        session.add(Membership(org_id=org_id, subject_id=subject_id, role=role))
+        session.commit()
 
 
 def client_for_test_app(test_app: FastAPI) -> httpx.AsyncClient:
@@ -166,6 +211,27 @@ async def test_csrf_endpoint_issues_a_pre_session_token(
 
 
 @pytest.mark.asyncio
+async def test_csrf_and_session_responses_are_private_and_not_cached(
+    identity_schema: tuple[str, Engine, FastAPI],
+) -> None:
+    _, engine, test_app = identity_schema
+    seed_subject(engine, "no-store-reader@example.test")
+
+    async with client_for_test_app(test_app) as client:
+        csrf = await client.get("/api/v1/auth/csrf")
+        login = await client.post(
+            "/api/v1/auth/login",
+            headers={"Origin": ORIGIN, "X-CSRF-Token": csrf.json()["token"]},
+            json={"login": "no-store-reader@example.test", "password": TEST_PASSWORD},
+        )
+        current_user = await client.get("/api/v1/me")
+
+    assert [response.status_code for response in (csrf, login, current_user)] == [200, 200, 200]
+    for response in (csrf, login, current_user):
+        assert response.headers.get("cache-control") == "private, no-store"
+
+
+@pytest.mark.asyncio
 async def test_identity_mutations_reject_cross_origin_and_missing_csrf(
     identity_schema: tuple[str, Engine, FastAPI],
 ) -> None:
@@ -183,6 +249,47 @@ async def test_identity_mutations_reject_cross_origin_and_missing_csrf(
 
     assert cross_origin.status_code == 403
     assert missing_csrf.status_code == 403
+    assert cross_origin.headers.get("cache-control") == "private, no-store"
+    assert missing_csrf.headers.get("cache-control") == "private, no-store"
+
+
+@pytest.mark.asyncio
+async def test_issued_invitation_and_reset_tokens_are_not_cached(
+    fresh_identity_schema: tuple[str, Engine, FastAPI],
+) -> None:
+    _, engine, test_app = fresh_identity_schema
+    _admin, organization = seed_admin_org(engine, "no-store-admin@example.test")
+    target = seed_subject(engine, "no-store-target@example.test")
+    invitation_subject_id = uuid4()
+    add_org_member(engine, organization.id, target.id)
+    invitation_expiry = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    reset_expiry = (datetime.now(UTC) + timedelta(minutes=10)).isoformat()
+
+    async with client_for_test_app(test_app) as client:
+        login = await post_with_csrf(
+            client,
+            "/api/v1/auth/login",
+            {"login": "no-store-admin@example.test", "password": TEST_PASSWORD},
+        )
+        invitation = await post_with_csrf(
+            client,
+            "/api/v1/admin/invitations",
+            {
+                "subject_id": str(invitation_subject_id),
+                "role": "reader",
+                "expires_at": invitation_expiry,
+            },
+        )
+        reset_token = await post_with_csrf(
+            client,
+            "/api/v1/admin/reset-tokens",
+            {"subject_id": str(target.id), "expires_at": reset_expiry},
+        )
+
+    assert login.status_code == 200
+    assert [invitation.status_code, reset_token.status_code] == [201, 201]
+    for response in (invitation, reset_token):
+        assert response.headers.get("cache-control") == "private, no-store"
 
 
 @pytest.mark.asyncio
@@ -411,6 +518,9 @@ async def test_create_admin_cli_prompts_for_password_and_never_prints_it(
         admin = db.scalar(select(Subject).where(Subject.login == "first-admin@example.test"))
         assert admin is not None
         assert "admin" in [assignment.role for assignment in admin.assignments]
+        memberships = db.scalars(select(Membership).where(Membership.subject_id == admin.id)).all()
+        assert len(memberships) == 1
+        assert memberships[0].role == "admin"
 
     async with client_for_test_app(test_app) as client:
         login = await post_with_csrf(
@@ -420,6 +530,110 @@ async def test_create_admin_cli_prompts_for_password_and_never_prints_it(
         )
     assert login.status_code == 200
     assert login.json()["roles"] == ["admin"]
+
+
+def test_bootstrap_admin_organization_isolated_from_existing_organizations(
+    identity_schema: tuple[str, Engine, FastAPI],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, engine, test_app = identity_schema
+    from sokrat import cli
+
+    login = f"local-admin-{uuid4().hex[:8]}@example.test"
+    with Session(engine) as db:
+        db.execute(delete(RoleAssignment).where(RoleAssignment.role == "admin"))
+        db.commit()
+    admin = seed_subject(engine, login, role="admin")
+    unrelated = Organization(slug=f"synthetic-{uuid4().hex}", name="Synthetic organization")
+    with Session(engine) as db:
+        db.add(unrelated)
+        db.commit()
+        unrelated_id = unrelated.id
+        organization_count_before = len(db.scalars(select(Organization.id)).all())
+
+    monkeypatch.setattr("builtins.input", lambda _prompt: pytest.fail("login was supplied"))
+    monkeypatch.setattr(
+        cli,
+        "Settings",
+        lambda: test_app.state.settings.model_copy(update={"app_env": "test"}),
+    )
+    monkeypatch.setattr(cli, "create_database_engine", lambda _settings: engine)
+
+    try:
+        result = cli.main(["bootstrap-admin-organization", "--login", login])
+    except SystemExit as exc:
+        result = exc.code
+    captured = capsys.readouterr()
+
+    assert result == 0
+    assert "Synthetic organization" not in captured.out + captured.err
+    with Session(engine) as db:
+        memberships = db.scalars(select(Membership).where(Membership.subject_id == admin.id)).all()
+        assert len(memberships) == 1
+        assert memberships[0].role == "admin"
+        assert memberships[0].org_id != unrelated_id
+        assert db.get(Organization, unrelated_id) is not None
+        assert len(db.scalars(select(Organization.id)).all()) == organization_count_before + 1
+
+
+@pytest.mark.parametrize("existing_state", ["admin-membership", "second-admin"])
+def test_bootstrap_admin_organization_refuses_ambiguous_admin_scope(
+    identity_schema: tuple[str, Engine, FastAPI],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    existing_state: str,
+) -> None:
+    _, engine, test_app = identity_schema
+    from sokrat import cli
+
+    login = f"local-admin-{uuid4().hex[:8]}@example.test"
+    with Session(engine) as db:
+        db.execute(delete(RoleAssignment).where(RoleAssignment.role == "admin"))
+        db.commit()
+    admin = seed_subject(engine, login, role="admin")
+    existing = Organization(slug=f"synthetic-{uuid4().hex}", name="Synthetic organization")
+    with Session(engine) as db:
+        db.add(existing)
+        db.flush()
+        if existing_state == "admin-membership":
+            db.add(Membership(org_id=existing.id, subject_id=admin.id, role="reader"))
+        else:
+            second_admin = Subject(
+                login=f"other-admin-{uuid4().hex[:8]}@example.test",
+                display_name="Synthetic second admin",
+                password_hash="unused-test-hash",
+                is_active=True,
+                assignments=[RoleAssignment(role="admin")],
+            )
+            db.add(second_admin)
+        db.commit()
+        existing_id = existing.id
+        organization_count_before = len(db.scalars(select(Organization.id)).all())
+
+    monkeypatch.setattr(
+        cli,
+        "Settings",
+        lambda: test_app.state.settings.model_copy(update={"app_env": "test"}),
+    )
+    monkeypatch.setattr(cli, "create_database_engine", lambda _settings: engine)
+
+    try:
+        result = cli.main(["bootstrap-admin-organization", "--login", login])
+    except SystemExit as exc:
+        result = exc.code
+    captured = capsys.readouterr()
+
+    assert result == 1
+    assert "example.test" not in captured.out + captured.err
+    with Session(engine) as db:
+        assert db.get(Organization, existing_id) is not None
+        assert len(db.scalars(select(Organization.id)).all()) == organization_count_before
+        memberships = db.scalars(select(Membership).where(Membership.subject_id == admin.id)).all()
+        if existing_state == "admin-membership":
+            assert [(item.org_id, item.role) for item in memberships] == [(existing_id, "reader")]
+        else:
+            assert memberships == []
 
 
 @pytest.mark.asyncio
@@ -707,8 +921,9 @@ async def test_expired_password_reset_token_is_rejected(
     identity_schema: tuple[str, Engine, FastAPI],
 ) -> None:
     _, engine, test_app = identity_schema
-    seed_subject(engine, "reset-admin@example.test", role="admin")
+    _admin, organization = seed_admin_org(engine, "reset-admin@example.test")
     target = seed_subject(engine, "reset-reader@example.test")
+    add_org_member(engine, organization.id, target.id)
     expires_at = (datetime.now(UTC) + timedelta(minutes=10)).isoformat()
 
     async with client_for_test_app(test_app) as admin_client:
@@ -749,7 +964,8 @@ async def test_password_reset_revokes_existing_session_and_token_replay_fails(
 ) -> None:
     _, engine, test_app = identity_schema
     target = seed_subject(engine, "reset-revoke-reader@example.test")
-    seed_subject(engine, "reset-revoke-admin@example.test", role="admin")
+    _admin, organization = seed_admin_org(engine, "reset-revoke-admin@example.test")
+    add_org_member(engine, organization.id, target.id)
     expires_at = (datetime.now(UTC) + timedelta(minutes=10)).isoformat()
 
     async with client_for_test_app(test_app) as target_client:
@@ -793,7 +1009,8 @@ async def test_reissuing_reset_token_invalidates_the_previous_token(
 ) -> None:
     _, engine, test_app = identity_schema
     target = seed_subject(engine, "reset-reissue-reader@example.test")
-    seed_subject(engine, "reset-reissue-admin@example.test", role="admin")
+    _admin, organization = seed_admin_org(engine, "reset-reissue-admin@example.test")
+    add_org_member(engine, organization.id, target.id)
     expires_at = (datetime.now(UTC) + timedelta(minutes=10)).isoformat()
 
     async with client_for_test_app(test_app) as admin_client:
@@ -830,6 +1047,42 @@ async def test_reissuing_reset_token_invalidates_the_previous_token(
 
     assert stale.status_code == 400
     assert current.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_admin_cannot_issue_reset_token_for_another_organizations_member(
+    identity_schema: tuple[str, Engine, FastAPI],
+) -> None:
+    _, engine, test_app = identity_schema
+    _admin, admin_org = seed_admin_org(engine, "reset-scope-admin@example.test")
+    admin_org_id = admin_org.id
+    target = seed_subject(engine, "reset-scope-reader@example.test")
+    other_org = Organization(slug=f"other-{uuid4().hex}", name="Other synthetic organization")
+    with Session(engine) as db:
+        db.add(other_org)
+        db.flush()
+        other_org_id = other_org.id
+        db.add(Membership(org_id=other_org.id, subject_id=target.id, role="reader"))
+        db.commit()
+
+    expires_at = (datetime.now(UTC) + timedelta(minutes=10)).isoformat()
+    async with client_for_test_app(test_app) as admin_client:
+        login = await post_with_csrf(
+            admin_client,
+            "/api/v1/auth/login",
+            {"login": "reset-scope-admin@example.test", "password": TEST_PASSWORD},
+        )
+        assert login.status_code == 200
+        response = await post_with_csrf(
+            admin_client,
+            "/api/v1/admin/reset-tokens",
+            {"subject_id": str(target.id), "expires_at": expires_at},
+        )
+
+    assert admin_org_id != other_org_id
+    assert response.status_code == 404
+    with Session(engine) as db:
+        assert db.scalar(select(ResetToken).where(ResetToken.subject_id == target.id)) is None
 
 
 @pytest.mark.asyncio
@@ -1053,3 +1306,157 @@ async def test_author_cannot_issue_admin_invitation_or_admin_role(
 
     assert grant_admin.status_code == 403
     assert issue_reader.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_unknown_invitation_tokens_share_a_persistent_peer_attempt_limit(
+    identity_schema: tuple[str, Engine, FastAPI],
+) -> None:
+    _, _, test_app = identity_schema
+
+    async with client_for_test_app(test_app) as client:
+        responses = [
+            await post_with_csrf(
+                client,
+                "/api/v1/auth/accept-invite",
+                {
+                    "token": secrets.token_urlsafe(32),
+                    "login": f"synthetic-invitee-{attempt}@example.test",
+                    "password": "synthetic-password-42",
+                },
+            )
+            for attempt in range(6)
+        ]
+
+    assert [response.status_code for response in responses] == [400] * 5 + [429]
+
+
+@pytest.mark.asyncio
+async def test_invitation_attempt_limit_is_shared_by_subject_across_rotated_tokens(
+    identity_schema: tuple[str, Engine, FastAPI],
+) -> None:
+    _, _, test_app = identity_schema
+    seed_admin_org(identity_schema[1], "invite-throttle-admin@example.test")
+    target_id = uuid4()
+    expires_at = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+
+    async with client_for_test_app(test_app) as admin_client:
+        admin_login = await post_with_csrf(
+            admin_client,
+            "/api/v1/auth/login",
+            {"login": "invite-throttle-admin@example.test", "password": TEST_PASSWORD},
+        )
+        assert admin_login.status_code == 200
+        invitations = [
+            await post_with_csrf(
+                admin_client,
+                "/api/v1/admin/invitations",
+                {"subject_id": str(target_id), "role": "reader", "expires_at": expires_at},
+            )
+            for _ in range(3)
+        ]
+    assert [response.status_code for response in invitations] == [201, 201, 201]
+
+    async with client_for_test_app(test_app) as invitee:
+        stale_attempts = [
+            await post_with_csrf(
+                invitee,
+                "/api/v1/auth/accept-invite",
+                {
+                    "token": invitations[0].json()["token"],
+                    "login": f"synthetic-stale-invitee-{attempt}@example.test",
+                    "password": "synthetic-password-42",
+                },
+            )
+            for attempt in range(5)
+        ]
+        blocked_stale_token = await post_with_csrf(
+            invitee,
+            "/api/v1/auth/accept-invite",
+            {
+                "token": invitations[1].json()["token"],
+                "login": "synthetic-stale-invitee-six@example.test",
+                "password": "synthetic-password-42",
+            },
+        )
+        current_token = await post_with_csrf(
+            invitee,
+            "/api/v1/auth/accept-invite",
+            {
+                "token": invitations[2].json()["token"],
+                "login": "synthetic-active-invitee@example.test",
+                "password": "synthetic-password-42",
+            },
+        )
+
+    assert [response.status_code for response in stale_attempts] == [400] * 5
+    assert blocked_stale_token.status_code == 429
+    assert current_token.status_code == 201
+
+
+@pytest.mark.asyncio
+async def test_reset_attempt_limit_is_shared_by_subject_across_rotated_tokens(
+    identity_schema: tuple[str, Engine, FastAPI],
+) -> None:
+    _, engine, test_app = identity_schema
+    target = seed_subject(engine, "reset-throttle-reader@example.test")
+    _admin, organization = seed_admin_org(engine, "reset-throttle-admin@example.test")
+    add_org_member(engine, organization.id, target.id)
+    expires_at = (datetime.now(UTC) + timedelta(minutes=10)).isoformat()
+
+    async with client_for_test_app(test_app) as admin_client:
+        admin_login = await post_with_csrf(
+            admin_client,
+            "/api/v1/auth/login",
+            {"login": "reset-throttle-admin@example.test", "password": TEST_PASSWORD},
+        )
+        assert admin_login.status_code == 200
+        first = await post_with_csrf(
+            admin_client,
+            "/api/v1/admin/reset-tokens",
+            {"subject_id": str(target.id), "expires_at": expires_at},
+        )
+        second = await post_with_csrf(
+            admin_client,
+            "/api/v1/admin/reset-tokens",
+            {"subject_id": str(target.id), "expires_at": expires_at},
+        )
+        third = await post_with_csrf(
+            admin_client,
+            "/api/v1/admin/reset-tokens",
+            {"subject_id": str(target.id), "expires_at": expires_at},
+        )
+    assert first.status_code == second.status_code == third.status_code == 201
+
+    async with client_for_test_app(test_app) as client:
+        stale_attempts = [
+            await post_with_csrf(
+                client,
+                "/api/v1/auth/reset-password",
+                {
+                    "token": first.json()["token"],
+                    "new_password": "synthetic-new-password-42",
+                },
+            )
+            for _ in range(5)
+        ]
+        blocked_stale_token = await post_with_csrf(
+            client,
+            "/api/v1/auth/reset-password",
+            {
+                "token": second.json()["token"],
+                "new_password": "synthetic-new-password-43",
+            },
+        )
+        current_token = await post_with_csrf(
+            client,
+            "/api/v1/auth/reset-password",
+            {
+                "token": third.json()["token"],
+                "new_password": "synthetic-new-password-44",
+            },
+        )
+
+    assert [response.status_code for response in stale_attempts] == [400] * 5
+    assert blocked_stale_token.status_code == 429
+    assert current_token.status_code == 204

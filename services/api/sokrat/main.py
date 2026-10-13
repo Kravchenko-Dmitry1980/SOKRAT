@@ -34,6 +34,14 @@ from .modules.operations.router import router as operations_router
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 CONTRACT_PATH = PROJECT_ROOT / "contracts" / "openapi.yaml"
+API_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
 
 
 class HealthView(BaseModel):
@@ -49,7 +57,8 @@ def _error_response(
     retryable: bool = False,
 ) -> JSONResponse:
     request_id = getattr(request.state, "request_id", uuid4())
-    headers = {"X-Request-ID": str(request_id)}
+    headers = {**API_SECURITY_HEADERS, "X-Request-ID": str(request_id)}
+    headers["Cache-Control"] = "private, no-store"
     if status_code == 429:
         headers["Retry-After"] = "900"
     return JSONResponse(
@@ -155,6 +164,15 @@ def create_app(
             "Проверьте поля формы и повторите запрос.",
         )
 
+    @application.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, _error: Exception) -> JSONResponse:
+        return _error_response(
+            request,
+            500,
+            "INTERNAL_ERROR",
+            "Внутренняя ошибка сервера.",
+        )
+
     @application.middleware("http")
     async def enforce_origin_and_csrf(request: Request, call_next):
         request_id = uuid4()
@@ -206,6 +224,20 @@ def create_app(
         return response
 
     application.add_middleware(UploadBodyLimitMiddleware)
+
+    @application.middleware("http")
+    async def apply_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        for name, value in API_SECURITY_HEADERS.items():
+            response.headers[name] = value
+        path = request.url.path
+        if (
+            path.startswith("/api/v1/auth/")
+            or path == "/api/v1/me"
+            or path in {"/api/v1/admin/invitations", "/api/v1/admin/reset-tokens"}
+        ):
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
 
     def contract_openapi() -> dict:
         if application.openapi_schema is None:

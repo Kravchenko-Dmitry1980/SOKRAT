@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 from test_retrieval import SYNTHETIC_PASSWORD, RetrievalTestEnv, authenticated_client
 
 from sokrat.modules.access.models import Entitlement
-from sokrat.modules.content.models import Course, Publication
+from sokrat.modules.content.integrity import fragment_content_hash
+from sokrat.modules.content.models import Course, Publication, SourceFragment
 from sokrat.modules.dialogue.citations import (
     CitationIntegrityError,
     CitationProposal,
@@ -109,6 +110,121 @@ async def test_dialogue_submission_is_durable_and_idempotent(
         assert history.status_code == 200
         assert len(history.json()["items"]) == 1
         assert history.json()["items"][0]["body"] == payload["question"]
+
+
+@pytest.mark.anyio
+async def test_conversations_and_messages_use_bounded_cursor_pages(
+    retrieval_schema: RetrievalTestEnv,
+) -> None:
+    env = retrieval_schema
+    course_id = env.course_ids["00000000-0000-4000-8000-000000000101"]
+    edition_id = env.edition_ids[str(course_id)]
+    reader = env.readers["alpha_reader"]
+    _grant_assistant_use(env, reader.id, course_id)
+    base = datetime.now(UTC)
+    conversation_ids = []
+    message_conversation_id = uuid4()
+    with Session(env.engine) as db:
+        for index in range(5):
+            conversation_id = uuid4()
+            conversation_ids.append(conversation_id)
+            db.add(
+                Conversation(
+                    id=conversation_id,
+                    owner_id=reader.id,
+                    course_id=course_id,
+                    edition_id=edition_id,
+                    mode="explain",
+                    created_at=base + timedelta(seconds=index),
+                    updated_at=base + timedelta(seconds=index),
+                )
+            )
+        db.add(
+            Conversation(
+                id=message_conversation_id,
+                owner_id=reader.id,
+                course_id=course_id,
+                edition_id=edition_id,
+                mode="discuss",
+                created_at=base + timedelta(seconds=10),
+                updated_at=base + timedelta(seconds=10),
+            )
+        )
+        for index in range(5):
+            db.add(
+                DialogueMessage(
+                    id=uuid4(),
+                    conversation_id=message_conversation_id,
+                    owner_id=reader.id,
+                    role="user",
+                    body=f"Synthetic history message {index}.",
+                    status="completed",
+                    context_selection=None,
+                    synthetic=False,
+                    idempotency_key=None,
+                    request_hash=None,
+                    created_at=base + timedelta(seconds=index),
+                )
+            )
+        db.commit()
+
+    async with authenticated_client(env, reader) as client:
+        conversations_url = (
+            f"/api/v1/conversations?course_id={course_id}&edition_id={edition_id}"
+            "&mode=explain&limit=2"
+        )
+        first_conversations = await client.get(conversations_url)
+        first_cursor = first_conversations.json().get("next_cursor")
+        second_conversations = await client.get(f"{conversations_url}&cursor={first_cursor}")
+        third_cursor = second_conversations.json().get("next_cursor")
+        third_conversations = await client.get(f"{conversations_url}&cursor={third_cursor}")
+
+        messages_url = f"/api/v1/conversations/{message_conversation_id}/messages?limit=2"
+        first_messages = await client.get(messages_url)
+        message_cursor = first_messages.json().get("next_cursor")
+        second_messages = await client.get(f"{messages_url}&cursor={message_cursor}")
+        third_cursor = second_messages.json().get("next_cursor")
+        third_messages = await client.get(f"{messages_url}&cursor={third_cursor}")
+        invalid_cursor = await client.get(f"{messages_url}&cursor=not-a-cursor")
+        oversized_page = await client.get(
+            f"/api/v1/conversations/{message_conversation_id}/messages?limit=101"
+        )
+
+    assert first_conversations.status_code == 200
+    assert second_conversations.status_code == 200
+    assert third_conversations.status_code == 200
+    conversation_pages = [
+        response.json()["items"]
+        for response in (first_conversations, second_conversations, third_conversations)
+    ]
+    assert [len(items) for items in conversation_pages] == [2, 2, 1]
+    listed_conversation_ids = [item["id"] for items in conversation_pages for item in items]
+    assert set(listed_conversation_ids) == {str(item) for item in conversation_ids}
+    assert len(listed_conversation_ids) == len(set(listed_conversation_ids))
+    assert third_conversations.json()["next_cursor"] is None
+
+    assert (
+        first_messages.status_code
+        == second_messages.status_code
+        == third_messages.status_code
+        == 200
+    )
+    assert [item["body"] for item in first_messages.json()["items"]] == [
+        "Synthetic history message 3.",
+        "Synthetic history message 4.",
+    ]
+    assert [item["body"] for item in second_messages.json()["items"]] == [
+        "Synthetic history message 1.",
+        "Synthetic history message 2.",
+    ]
+    assert [item["body"] for item in third_messages.json()["items"]] == [
+        "Synthetic history message 0."
+    ]
+    assert first_messages.json()["next_cursor"]
+    assert second_messages.json()["next_cursor"]
+    assert third_messages.json()["next_cursor"] is None
+    assert invalid_cursor.status_code == 422
+    assert oversized_page.status_code == 422
 
 
 @pytest.mark.anyio
@@ -332,7 +448,7 @@ async def test_check_routes_to_a_published_exercise_without_exposing_rubric(
 
 
 @pytest.mark.anyio
-async def test_selected_context_is_resolved_and_citation_is_built_from_server_source(
+async def test_pdf_page_context_is_resolved_and_citation_is_built_from_server_source(
     retrieval_schema: RetrievalTestEnv,
 ) -> None:
     env = retrieval_schema
@@ -345,12 +461,27 @@ async def test_selected_context_is_resolved_and_citation_is_built_from_server_so
         for item in env.corpus["fragments"]
         if item.get("course_id") == str(course_id) and item.get("adversarial") is not True
     )
-    selected_text = source["text"][:90]
+    stored_locator = {
+        "kind": "pdf",
+        "pdf_page_index": 7,
+        "printed_page_label": None,
+        "fragment_id": source["id"],
+    }
+    page_selection_locator = {
+        "kind": "pdf",
+        "pdf_page_index": 7,
+        "printed_page_label": None,
+        "fragment_id": None,
+    }
+    with Session(env.engine) as db:
+        fragment = db.get(SourceFragment, UUID(source["id"]))
+        assert fragment is not None
+        fragment.locator = stored_locator
+        fragment.content_hash = fragment_content_hash(stored_locator, source["text"])
+        db.commit()
     context = {
         "edition_id": str(edition_id),
-        "fragment_id": source["id"],
-        "locator": source["locator"],
-        "selected_text": selected_text,
+        "locator": page_selection_locator,
     }
 
     async with authenticated_client(env, reader) as client:
@@ -376,7 +507,7 @@ async def test_selected_context_is_resolved_and_citation_is_built_from_server_so
         assert user_message is not None
         resolved = ContextSelection.model_validate(user_message.context_selection)
         assert resolved.fragment_id == UUID(source["id"])
-        assert resolved.selected_text == selected_text
+        assert resolved.locator.model_dump(mode="json") == stored_locator
 
     assistant = history.json()["items"][-1]
     assert assistant["status"] == "completed"
@@ -384,7 +515,7 @@ async def test_selected_context_is_resolved_and_citation_is_built_from_server_so
     citation = assistant["citations"][0]
     assert citation["fragment_id"] == source["id"]
     assert citation["quote"] in source["text"]
-    assert citation["locator"] == source["locator"]
+    assert citation["locator"] == stored_locator
     assert assistant["synthetic"] is False
 
 
@@ -421,6 +552,50 @@ async def test_selected_context_mismatch_is_rejected_before_queueing(
                     "fragment_id": source["id"],
                     "locator": source["locator"],
                     "selected_text": "текст, которого нет в источнике",
+                },
+            },
+        )
+
+    assert response.status_code == 404
+    with Session(env.engine) as db:
+        assert (
+            db.scalar(select(DialogueMessage.id).where(DialogueMessage.owner_id == reader.id))
+            is None
+        )
+
+
+@pytest.mark.anyio
+async def test_pdf_page_context_without_a_published_fragment_is_rejected_before_queueing(
+    retrieval_schema: RetrievalTestEnv,
+) -> None:
+    env = retrieval_schema
+    course_id = env.course_ids["00000000-0000-4000-8000-000000000101"]
+    edition_id = env.edition_ids[str(course_id)]
+    reader = env.readers["alpha_reader"]
+    _grant_assistant_use(env, reader.id, course_id)
+
+    async with authenticated_client(env, reader) as client:
+        csrf = (await client.get("/api/v1/auth/csrf")).json()["token"]
+        headers = {"Origin": "http://sokrat.test", "X-CSRF-Token": csrf}
+        created = await client.post(
+            "/api/v1/conversations",
+            headers=headers,
+            json={"course_id": str(course_id), "edition_id": str(edition_id), "mode": "explain"},
+        )
+        assert created.status_code == 201
+        response = await client.post(
+            f"/api/v1/conversations/{created.json()['id']}/messages",
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+            json={
+                "question": "Объясни эту страницу.",
+                "context": {
+                    "edition_id": str(edition_id),
+                    "locator": {
+                        "kind": "pdf",
+                        "pdf_page_index": 999,
+                        "printed_page_label": None,
+                        "fragment_id": None,
+                    },
                 },
             },
         )

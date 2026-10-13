@@ -71,8 +71,11 @@ export function getLearning(): Promise<LearningView> {
   return getJson<LearningView>("/api/v1/me/learning");
 }
 
-export function getNotes(): Promise<NoteList> {
-  return getJson<NoteList>("/api/v1/me/notes");
+export function getNotes(cursor?: string): Promise<NoteList> {
+  const query = new URLSearchParams();
+  if (cursor) query.set("cursor", cursor);
+  const suffix = query.size ? `?${query.toString()}` : "";
+  return getJson<NoteList>(`/api/v1/me/notes${suffix}`);
 }
 
 async function csrfToken(): Promise<string> {

@@ -5,10 +5,11 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ...pagination import decode_cursor, read_cursor_page
 from ..access.service import ResourceNotFound, authorize_edition
 from ..identity.models import Subject
 from ..identity.router import get_db, get_subject
@@ -41,12 +42,22 @@ def get_notes(
     response: Response,
     subject: Annotated[Subject, Depends(get_subject)],
     db: Annotated[Session, Depends(get_db)],
+    cursor: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> NoteList:
-    rows = db.scalars(
-        select(LearningNote)
-        .where(LearningNote.owner_id == subject.id)
-        .order_by(LearningNote.updated_at.desc(), LearningNote.id)
-    ).all()
+    try:
+        position = decode_cursor(cursor)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail="Курсор страницы недопустим.") from error
+    rows, next_cursor = read_cursor_page(
+        db,
+        select(LearningNote).where(LearningNote.owner_id == subject.id),
+        timestamp_column=LearningNote.updated_at,
+        id_column=LearningNote.id,
+        timestamp_attribute="updated_at",
+        cursor=position,
+        limit=limit,
+    )
     visible: list[NoteView] = []
     for note in rows:
         locator = parse_locator(note.locator)
@@ -58,7 +69,7 @@ def get_notes(
             continue
         visible.append(_view(note))
     _private(response)
-    return NoteList(items=visible)
+    return NoteList(items=visible, next_cursor=next_cursor)
 
 
 @router.post("/me/notes", response_model=NoteView, status_code=201, tags=["me"])

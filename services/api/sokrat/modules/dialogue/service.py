@@ -15,6 +15,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from ...config import Settings
+from ...pagination import CursorPosition, read_cursor_page
 from ..access.service import ResourceNotFound, authorize_course
 from ..content.integrity import FragmentIntegrityError, verified_fragment_locator
 from ..content.models import Course, SourceFragment
@@ -143,12 +144,32 @@ def create_conversation(
     )
 
 
-def list_conversations(db: Session, subject: Subject) -> list[ConversationView]:
-    conversations = db.scalars(
-        select(Conversation)
-        .where(Conversation.owner_id == subject.id)
-        .order_by(Conversation.updated_at.desc(), Conversation.id)
-    ).all()
+def list_conversations(
+    db: Session,
+    subject: Subject,
+    *,
+    cursor: CursorPosition | None,
+    limit: int,
+    course_id: UUID | None = None,
+    edition_id: UUID | None = None,
+    mode: str | None = None,
+) -> tuple[list[ConversationView], str | None]:
+    statement = select(Conversation).where(Conversation.owner_id == subject.id)
+    if course_id is not None:
+        statement = statement.where(Conversation.course_id == course_id)
+    if edition_id is not None:
+        statement = statement.where(Conversation.edition_id == edition_id)
+    if mode is not None:
+        statement = statement.where(Conversation.mode == mode)
+    conversations, next_cursor = read_cursor_page(
+        db,
+        statement,
+        timestamp_column=Conversation.updated_at,
+        id_column=Conversation.id,
+        timestamp_attribute="updated_at",
+        cursor=cursor,
+        limit=limit,
+    )
     visible: list[ConversationView] = []
     for conversation in conversations:
         try:
@@ -163,7 +184,7 @@ def list_conversations(db: Session, subject: Subject) -> list[ConversationView]:
                 mode=conversation.mode,
             )
         )
-    return visible
+    return visible, next_cursor
 
 
 def submit_message(
@@ -862,15 +883,22 @@ def read_messages(
     db: Session,
     subject: Subject,
     conversation_id: UUID,
-) -> list[MessageView]:
+    *,
+    cursor: CursorPosition | None,
+    limit: int,
+) -> tuple[list[MessageView], str | None]:
     conversation, course, current_revision = authorize_conversation(db, subject, conversation_id)
-    messages = db.scalars(
-        select(DialogueMessage)
-        .where(DialogueMessage.conversation_id == conversation.id)
-        .order_by(DialogueMessage.created_at, DialogueMessage.id)
-    ).all()
+    messages, next_cursor = read_cursor_page(
+        db,
+        select(DialogueMessage).where(DialogueMessage.conversation_id == conversation.id),
+        timestamp_column=DialogueMessage.created_at,
+        id_column=DialogueMessage.id,
+        timestamp_attribute="created_at",
+        cursor=cursor,
+        limit=limit,
+    )
     result: list[MessageView] = []
-    for message in messages:
+    for message in reversed(messages):
         citations: list[Citation] = []
         exercise_view = None
         body = message.body
@@ -943,4 +971,4 @@ def read_messages(
                 exercise=exercise_view,
             )
         )
-    return result
+    return result, next_cursor

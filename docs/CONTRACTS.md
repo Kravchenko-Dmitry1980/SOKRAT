@@ -5,7 +5,9 @@
 ## Общие правила
 
 - HTTP prefix `/api/v1`; opaque UUID для persistent IDs; slug только для публичного маршрута. Время RFC3339 UTC, месячный ключ `YYYY-MM` считается PostgreSQL clock в Europe/Moscow. Денежные значения — integer kopecks, тариф — Decimal RUB/1M.
+- Sensitive identity responses from `GET /auth/csrf`, session/login/invite/reset endpoints, `GET /me`, and admin invitation/reset-token issuance must set `Cache-Control: private, no-store` for every success and error status. The shared API `Error` response also carries this header by default. The public HTTP response is the test seam; production intermediary behavior remains a separate deployment check.
 - JSON snake_case, неизвестные поля mutation DTO отклонять. `request_id` в ответе и логах; ошибок с secrets/raw SQL/prompt нет. Cursor pagination 20/default, 100/max, серверная сортировка стабильна по ID.
+- `GET /me/notes`, `GET /conversations`, `GET /conversations/{id}/messages`, and `GET /admin/audit` expose bounded cursor pages as `{items,next_cursor}`. The opaque cursor is a versioned keyset position over the server timestamp and UUID tie-break; `next_cursor` is null on the last page. Owner, capability, and organization checks run for every page; a cursor never grants access.
 - `Idempotency-Key` UUID обязателен на активации, приглашении/выдаче прав, импорте, сообщении и submission. Scope `(actor_id, operation, key)`, сохранять request_hash/result_id; другая нагрузка с тем же ключом →409. Записи paid/activation/attempt dedupe не удалять пока жив соответствующий результат. Запрос не дублирует side effects при reconnect.
 - Updates с `expected_version` (integer≥1); конфликт →409 `VERSION_CONFLICT`; никаких silent lost updates. Исключение для первого PUT Progress: `expected_version=0` означает create-if-absent; ≥1 — compare-and-swap существующей записи. Два параллельных первых PUT: один200/version1, второй409, без перезаписи. Read DTO не содержит security/internal fields.
 - Ошибка: `{error:{code,message,request_id,retryable,details?}}`; details — allowlist field names/status, не существование чужого объекта. Unauthorized=401; неизвестный/недоступный чужой ресурс=404; роль не разрешена на известном owned ресурсе=403; invalid=422; rate=429; dependency=503.
@@ -113,7 +115,7 @@ HTTP endpoint только `https://polza.ai/api/v1/chat/completions`; поль�
 | POST/PATCH /author/courses; POST/PATCH /author/lessons; POST/PATCH /author/exercises | A | typed immutable drafts with `expected_version`; course title+edition, lesson course+title+body+order, exercise public prompt+private rubric; no caller-supplied role or publication state |
 | POST /author/publications/{id}/approve; POST /author/publications/{id}/publish; POST /author/publications/{id}/archive | A/D with human authority | a distinct human reviewer submits non-empty attestation and exact revision; a separate authorized owner/admin publishes; audit every transition |
 | GET /author/attempts; POST /author/attempts/{id}/reviews | A assigned course | only submitted shared attempts, rubric assessment→new Feedback(reviewer) |
-| POST /admin/invitations; POST /admin/reset-tokens | D | invitation requires exactly one organization-admin membership; organization is derived server-side, accepted user gets that org membership; limited expiry→raw token once, no logs |
+| POST /admin/invitations; POST /admin/reset-tokens | D | invitation requires exactly one organization-admin membership; organization is derived server-side, accepted user gets that org membership; a reset target must belong to the administrator's same server-derived organization; limited expiry→raw token once, no logs |
 | POST /admin/entitlements; POST /admin/entitlements/{id}/revoke; POST /admin/activation-codes | D | offer snapshot/action/subject→grant or raw code once |
 | GET /admin/usage; GET /admin/audit; GET /admin/offers; PATCH /admin/offers/{id} | D | aggregates/events/versioned offers, no raw conversations/keys |
 
@@ -144,7 +146,7 @@ Error codes: `AUTH_REQUIRED`, `ACCESS_DENIED`, `NOT_FOUND`, `VERSION_CONFLICT`, 
 | PublicationApprovalInput | expected_version,reviewer_attestation(12–2000); reviewer_id выводится из session, attestation is stored on the exact revision and audit stores its hash |
 | TeacherQuestionInput | course_id,question(1–5000),approved_context nullable(≤2000); UI sends only the text the learner explicitly selected; no automatic full conversation |
 | TeacherReviewInput | attempt_id,expected_version,concept_results[],feedback≤10000; human reviewer server identity; новая revision feedback |
-| InvitationInput / ResetTokenInput | invite:subject_id,role(reader/author),expires_at≤7d; org is derived from the administrator's single organization membership; reset:subject_id,expires_at≤30min; admin only |
+| InvitationInput / ResetTokenInput | invite:subject_id,role(reader/author),expires_at≤7d; org is derived from the administrator's single organization membership; reset:subject_id,expires_at≤30min; target must be a member of the same organization |
 | EntitlementGrantInput | user_id,offer_id,offer_version,resource_id,edition_id nullable,capabilities[],expires_at; server ensures offered rights and records immutable terms |
 | ActivationCodeIssueInput | offer_id,offer_version,resource_id,expires_at,count(1–30); raw codes только one-time response, не повторный list |
 | OfferUpdateInput | expected_version,title,capabilities[],access_duration_days nullable,terms_text,is_active; new version, issued entitlement snapshot unchanged, real prices/payments off |

@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session as DatabaseSession
 
 from ...config import Settings
 from ..identity.models import Subject
-from ..identity.router import get_db, get_subject
+from ..identity.router import get_db, get_subject, record_sensitive_http_failure
+from ..identity.throttle import clear_sensitive_failures
 from .schemas import CodeInput, EntitlementView
 from .service import (
     AccessCodeInvalid,
@@ -32,11 +33,26 @@ def redeem_activation_code(
     idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
 ) -> EntitlementView:
     settings: Settings = request.app.state.settings
+    remote_address = request.client.host if request.client else "unknown"
     try:
         entitlement = redeem_code(db, settings, subject, payload.code, idempotency_key)
+        clear_sensitive_failures(
+            db,
+            settings,
+            "activation-code",
+            str(subject.id),
+            remote_address,
+        )
         db.commit()
     except AccessCodeInvalid as error:
         db.rollback()
+        record_sensitive_http_failure(
+            request,
+            db,
+            settings,
+            "activation-code",
+            str(subject.id),
+        )
         raise HTTPException(status_code=400, detail="Код активации недействителен.") from error
     except AccessConflict as error:
         db.rollback()

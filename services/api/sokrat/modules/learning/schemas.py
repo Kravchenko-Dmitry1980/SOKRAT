@@ -253,3 +253,4 @@ class NoteList(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     items: list[NoteView]
+    next_cursor: str | None = None

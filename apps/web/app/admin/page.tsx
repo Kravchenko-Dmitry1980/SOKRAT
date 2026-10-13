@@ -5,11 +5,14 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import {
   type AccessOffer,
   type AdminAuditEvent,
+  type AdminResource,
   type AdminUsage,
   createAdminCode,
   createAdminInvitation,
+  createAdminOffer,
   getAdminAudit,
   getAdminOffers,
+  getAdminResources,
   getAdminUsage,
   grantAdminEntitlement,
   ManagementRequestError,
@@ -23,6 +26,10 @@ interface OfferEdit {
   access_duration_days: string;
   terms_text: string;
   is_active: boolean;
+}
+
+function resourceKey(resource: AdminResource): string {
+  return `${resource.resource_type}:${resource.resource_id}:${resource.edition_id ?? ""}`;
 }
 
 function errorMessage(error: unknown): string {
@@ -49,6 +56,7 @@ function editFromOffer(offer: AccessOffer): OfferEdit {
 
 export default function AdminPage() {
   const [offers, setOffers] = useState<AccessOffer[]>([]);
+  const [resources, setResources] = useState<AdminResource[]>([]);
   const [usage, setUsage] = useState<AdminUsage | null>(null);
   const [audit, setAudit] = useState<AdminAuditEvent[]>([]);
   const [edits, setEdits] = useState<Record<string, OfferEdit>>({});
@@ -58,6 +66,11 @@ export default function AdminPage() {
   const [codeExpiry, setCodeExpiry] = useState("");
   const [entitlementId, setEntitlementId] = useState("");
   const [revokeReason, setRevokeReason] = useState("");
+  const [newOfferResource, setNewOfferResource] = useState("");
+  const [newOfferTitle, setNewOfferTitle] = useState("");
+  const [newOfferCapabilities, setNewOfferCapabilities] = useState<string[]>([]);
+  const [newOfferDuration, setNewOfferDuration] = useState("");
+  const [newOfferTerms, setNewOfferTerms] = useState("");
   const [role, setRole] = useState<"reader" | "author">("reader");
   const [invitation, setInvitation] = useState<{ subjectId: string; token: string } | null>(null);
   const [activationCode, setActivationCode] = useState<string | null>(null);
@@ -68,17 +81,27 @@ export default function AdminPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const pendingKeys = useRef({ activationCode: "", entitlementGrant: "" });
+  const pendingOfferCreate = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const reload = useCallback(async () => {
-    const [offerList, currentUsage, auditList] = await Promise.all([
+    const [offerList, resourceList, currentUsage, auditList] = await Promise.all([
       getAdminOffers(),
+      getAdminResources(),
       getAdminUsage(),
       getAdminAudit(),
     ]);
     setOffers(offerList.items);
+    setResources(resourceList.items);
     setUsage(currentUsage);
     setAudit(auditList.items);
     setEdits(Object.fromEntries(offerList.items.map((offer) => [offer.id, editFromOffer(offer)])));
+    setNewOfferResource((current) =>
+      resourceList.items.some((resource) => resourceKey(resource) === current)
+        ? current
+        : resourceList.items[0]
+          ? resourceKey(resourceList.items[0])
+          : "",
+    );
     setSelectedOffer((current) => current || offerList.items[0]?.id || "");
   }, []);
 
@@ -138,6 +161,60 @@ export default function AdminPage() {
       "Предложение обновлено новой версией; уже выданные права сохраняют свой снимок условий.",
     );
   }
+
+  async function submitOffer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const resource = resources.find((item) => resourceKey(item) === newOfferResource);
+    if (!resource) return;
+    const capabilities =
+      resource.resource_type === "book"
+        ? ["book.read", ...newOfferCapabilities.filter((capability) => capability !== "book.read")]
+        : newOfferCapabilities;
+    const duration = newOfferDuration.trim();
+    const payload = {
+      title: newOfferTitle.trim(),
+      resource_type: resource.resource_type,
+      resource_id: resource.resource_id,
+      edition_id: resource.edition_id,
+      capabilities,
+      access_duration_days: duration ? Number(duration) : null,
+      terms_text: newOfferTerms.trim(),
+    };
+    const fingerprint = JSON.stringify(payload);
+    if (pendingOfferCreate.current?.fingerprint !== fingerprint) {
+      pendingOfferCreate.current = { fingerprint, key: crypto.randomUUID() };
+    }
+    const completed = await runAction(
+      "offer-create",
+      () => createAdminOffer(payload, pendingOfferCreate.current?.key ?? crypto.randomUUID()),
+      "Предложение создано неактивным; проверьте права и условия перед выдачей.",
+    );
+    if (completed) {
+      pendingOfferCreate.current = null;
+      setNewOfferTitle("");
+      setNewOfferCapabilities(resource.resource_type === "book" ? ["book.read"] : []);
+      setNewOfferDuration("");
+      setNewOfferTerms("");
+    }
+  }
+
+  const selectedNewOfferResource = resources.find(
+    (resource) => resourceKey(resource) === newOfferResource,
+  );
+  const availableCapabilities =
+    selectedNewOfferResource?.resource_type === "book"
+      ? [
+          { id: "book.read", label: "Чтение книги" },
+          { id: "book.download", label: "Скачивание книги" },
+        ]
+      : selectedNewOfferResource?.resource_type === "course"
+        ? [
+            { id: "lesson.read", label: "Чтение уроков" },
+            { id: "media.read", label: "Просмотр медиа" },
+            { id: "corpus.read", label: "Доступ к учебному корпусу" },
+            { id: "assistant.use", label: "Использование помощника" },
+          ]
+        : [];
 
   async function submitInvitation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -265,6 +342,105 @@ export default function AdminPage() {
 
         <section aria-labelledby="offers-title" className="management-section">
           <h2 id="offers-title">Версионируемые предложения</h2>
+          <article className="access-card management-card">
+            <h3>Новое предложение</h3>
+            {resources.length === 0 && !loading ? (
+              <p>Опубликованных книг и курсов в этой организации пока нет.</p>
+            ) : null}
+            <form className="notes-form" onSubmit={(event) => void submitOffer(event)}>
+              <label className="notes-field">
+                Название нового предложения
+                <input
+                  maxLength={200}
+                  onChange={(event) => setNewOfferTitle(event.target.value)}
+                  required
+                  value={newOfferTitle}
+                />
+              </label>
+              <label className="notes-field">
+                Опубликованный ресурс
+                <select
+                  onChange={(event) => {
+                    const nextResource = resources.find(
+                      (resource) => resourceKey(resource) === event.target.value,
+                    );
+                    setNewOfferResource(event.target.value);
+                    setNewOfferCapabilities(
+                      nextResource?.resource_type === "book" ? ["book.read"] : [],
+                    );
+                  }}
+                  required
+                  value={newOfferResource}
+                >
+                  <option disabled value="">
+                    Выберите опубликованную книгу или курс
+                  </option>
+                  {resources.map((resource) => (
+                    <option key={resourceKey(resource)} value={resourceKey(resource)}>
+                      {resource.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {availableCapabilities.length ? (
+                <fieldset className="notes-form">
+                  <legend>Права предложения</legend>
+                  {availableCapabilities.map((capability) => {
+                    const required = capability.id === "book.read";
+                    return (
+                      <label className="management-checkbox" key={capability.id}>
+                        <input
+                          checked={required || newOfferCapabilities.includes(capability.id)}
+                          disabled={required}
+                          onChange={(event) =>
+                            setNewOfferCapabilities((current) =>
+                              event.target.checked
+                                ? [...current, capability.id]
+                                : current.filter((item) => item !== capability.id),
+                            )
+                          }
+                          type="checkbox"
+                        />
+                        {capability.label}
+                      </label>
+                    );
+                  })}
+                </fieldset>
+              ) : null}
+              <label className="notes-field">
+                Срок доступа в днях; пусто — без срока
+                <input
+                  max={3650}
+                  min={1}
+                  onChange={(event) => setNewOfferDuration(event.target.value)}
+                  type="number"
+                  value={newOfferDuration}
+                />
+              </label>
+              <label className="notes-field">
+                Условия предложения
+                <textarea
+                  maxLength={2000}
+                  onChange={(event) => setNewOfferTerms(event.target.value)}
+                  rows={3}
+                  value={newOfferTerms}
+                />
+              </label>
+              <button
+                className="button-primary"
+                disabled={
+                  busy !== "" ||
+                  !selectedNewOfferResource ||
+                  !newOfferTitle.trim() ||
+                  (selectedNewOfferResource.resource_type === "course" &&
+                    newOfferCapabilities.length === 0)
+                }
+                type="submit"
+              >
+                Создать предложение
+              </button>
+            </form>
+          </article>
           {offers.length ? (
             <div className="learning-list">
               {offers.map((offer) => {

@@ -20,10 +20,12 @@ MAX_MEDIA_BYTES = 100 * 1024 * 1024
 MAX_DOCX_UNCOMPRESSED = 200 * 1024 * 1024
 MAX_DOCX_ENTRIES = 1000
 MAX_PDF_PAGES = 1000
-PARSER_VERSION = "sokrat-import-1"
+PARSER_VERSION = "sokrat-import-2"
 MIN_REVIEW_CHARS = 80
 MAX_FRAGMENT_CHARS = 100_000
 MAX_TOTAL_EXTRACTED_CHARS = 20_000_000
+MAX_PDF_TEXT_OPERAND_UNITS_PER_PAGE = 100_000
+MAX_TOTAL_PDF_TEXT_OPERAND_UNITS = 20_000_000
 MAX_PDF_OBJECTS = 100_000
 DOCX_TOP_LEVEL_PARTS = {"_rels", "customXml", "docProps", "word"}
 
@@ -256,6 +258,43 @@ def _limit_segment(text: str, total_seen: int) -> str:
     return text[: min(MAX_FRAGMENT_CHARS, remaining)]
 
 
+def _limit_pdf_text_operand(operator: bytes, operands: object, limit: int) -> tuple[int, bool]:
+    if not isinstance(operands, list):
+        return 0, False
+    if operator == b"TJ":
+        if not operands or not isinstance(operands[0], (list, ArrayObject)):
+            return 0, False
+        text_items = operands[0]
+        total_units = sum(len(item) for item in text_items if isinstance(item, (str, bytes)))
+        if total_units <= limit:
+            return total_units, False
+        limited_items: list[object] = []
+        remaining = limit
+        for item in text_items:
+            if isinstance(item, (str, bytes)):
+                if remaining <= 0:
+                    break
+                prefix = item[:remaining]
+                if prefix:
+                    limited_items.append(prefix)
+                    remaining -= len(prefix)
+                if len(prefix) < len(item):
+                    break
+            else:
+                limited_items.append(item)
+        text_items[:] = limited_items
+        return limit, True
+    if operator in {b"Tj", b"'", b'"'}:
+        text_index = 2 if operator == b'"' else 0
+        if text_index < len(operands) and isinstance(operands[text_index], (str, bytes)):
+            text = operands[text_index]
+            if len(text) <= limit:
+                return len(text), False
+            operands[text_index] = text[:limit]
+            return limit, True
+    return 0, False
+
+
 def _reject_active_pdf_content(reader: PdfReader) -> None:
     forbidden_keys = {
         "/AA",
@@ -324,8 +363,29 @@ def parse_pdf(path: str) -> ParsedDocument:
         labels = reader.page_labels if has_labels else [None] * page_count
         segments: list[ExtractedSegment] = []
         total = 0
+        total_text_units = 0
+        text_truncated = False
         for page_index, page in enumerate(reader.pages):
-            text = page.extract_text(extraction_mode="layout") or ""
+            page_limit = min(
+                MAX_PDF_TEXT_OPERAND_UNITS_PER_PAGE,
+                MAX_TOTAL_PDF_TEXT_OPERAND_UNITS - total_text_units,
+            )
+            page_text_units = 0
+
+            def enforce_text_limit(
+                operator: bytes,
+                operands: object,
+                *_: object,
+                page_limit: int = page_limit,
+            ) -> None:
+                nonlocal page_text_units, text_truncated, total_text_units
+                remaining = max(0, page_limit - page_text_units)
+                consumed, truncated = _limit_pdf_text_operand(operator, operands, remaining)
+                page_text_units += consumed
+                total_text_units += consumed
+                text_truncated |= truncated
+
+            text = page.extract_text(visitor_operand_before=enforce_text_limit) or ""
             text = _limit_segment(text, total)
             total += len(text)
             if text.strip():
@@ -344,6 +404,9 @@ def parse_pdf(path: str) -> ParsedDocument:
                 )
         state, report = _quality_report(segments, page_count)
         if any(len(segment.text) >= MAX_FRAGMENT_CHARS for segment in segments):
+            report["warnings"] = [*report["warnings"], "page_text_truncated"]
+            state = "needs_review"
+        if text_truncated and "page_text_truncated" not in report["warnings"]:
             report["warnings"] = [*report["warnings"], "page_text_truncated"]
             state = "needs_review"
         if total >= MAX_TOTAL_EXTRACTED_CHARS:

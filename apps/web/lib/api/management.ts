@@ -63,6 +63,13 @@ export interface AccessOffer {
   is_active: boolean;
 }
 
+export interface AdminResource {
+  resource_type: "book" | "course";
+  resource_id: string;
+  edition_id: string | null;
+  label: string;
+}
+
 export interface AdminUsage {
   period_start: string;
   spent_kop: number;
@@ -238,12 +245,16 @@ export function getAdminOffers(): Promise<{ items: AccessOffer[] }> {
   return requestJson("/api/v1/admin/offers");
 }
 
+export function getAdminResources(): Promise<{ items: AdminResource[] }> {
+  return requestJson("/api/v1/admin/resources");
+}
+
 export function getAdminUsage(): Promise<AdminUsage> {
   return requestJson("/api/v1/admin/usage");
 }
 
 export function getAdminAudit(): Promise<{ items: AdminAuditEvent[] }> {
-  return requestJson("/api/v1/admin/audit");
+  return requestJson("/api/v1/admin/audit?limit=100");
 }
 
 export function updateAdminOffer(
@@ -260,6 +271,25 @@ export function updateAdminOffer(
   return requestJson(`/api/v1/admin/offers/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: input,
+  });
+}
+
+export function createAdminOffer(
+  input: {
+    title: string;
+    resource_type: "book" | "course";
+    resource_id: string;
+    edition_id: string | null;
+    capabilities: string[];
+    access_duration_days: number | null;
+    terms_text: string;
+  },
+  idempotencyKey: string,
+): Promise<AccessOffer> {
+  return requestJson("/api/v1/admin/offers", {
+    method: "POST",
+    body: input,
+    idempotencyKey,
   });
 }
 

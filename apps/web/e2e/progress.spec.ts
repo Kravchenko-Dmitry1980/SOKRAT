@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
@@ -133,7 +134,10 @@ test("resume and save a book position only after server acknowledgement", async 
   );
   await expect(page.locator(".progress-panel .form-notice")).toHaveCount(0);
 
-  const screenshotDirectory = resolve(process.cwd(), "../../.private/ui-review/t11");
+  const screenshotDirectory = resolve(
+    process.cwd(),
+    `../../.private/ui-review/t11-reader-progress-${randomUUID()}`,
+  );
   await mkdir(screenshotDirectory, { recursive: true });
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -158,7 +162,7 @@ test("create, version-update, and delete private notes through acknowledged API 
       body: JSON.stringify(learning(null, null)),
     });
   });
-  await page.route("**/api/v1/me/notes", async (route) => {
+  await page.route("**/api/v1/me/notes**", async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({
         status: 200,
@@ -219,7 +223,10 @@ test("create, version-update, and delete private notes through acknowledged API 
   await expect(page.getByText("Сохранённых заметок пока нет.")).toBeVisible();
   expect(await page.evaluate(() => Object.keys(localStorage))).toHaveLength(0);
   expect(await page.evaluate(() => Object.keys(sessionStorage))).toHaveLength(0);
-  const screenshotDirectory = resolve(process.cwd(), "../../.private/ui-review/t11");
+  const screenshotDirectory = resolve(
+    process.cwd(),
+    `../../.private/ui-review/t11-notes-${randomUUID()}`,
+  );
   await mkdir(screenshotDirectory, { recursive: true });
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -285,7 +292,10 @@ test("learning dashboard resumes the published lesson for saved media progress",
     `/lessons/${lessonId}`,
   );
   await expect(page.getByText("1 ответ(а) ожидают продолжения или проверки.")).toBeVisible();
-  const screenshotDirectory = resolve(process.cwd(), "../../.private/ui-review/t11");
+  const screenshotDirectory = resolve(
+    process.cwd(),
+    `../../.private/ui-review/t11-learning-dashboard-${randomUUID()}`,
+  );
   await mkdir(screenshotDirectory, { recursive: true });
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -294,6 +304,65 @@ test("learning dashboard resumes the published lesson for saved media progress",
     );
     await page.screenshot({
       path: resolve(screenshotDirectory, `learning-dashboard-${width}.png`),
+      fullPage: true,
+    });
+  }
+});
+
+test("loads earlier private notes by cursor and stops at the final page", async ({ page }) => {
+  const earlierNoteId = "00000000-0000-4000-8000-000000000612";
+  const cursor = "synthetic-older-notes-cursor";
+  const requestedCursors: (string | null)[] = [];
+  await page.route("**/api/v1/me/learning", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(learning(null, null)),
+    });
+  });
+  await page.route("**/api/v1/me/notes**", async (route) => {
+    expect(route.request().method()).toBe("GET");
+    const pageCursor = new URL(route.request().url()).searchParams.get("cursor");
+    requestedCursors.push(pageCursor);
+    const item = pageCursor
+      ? { ...note("Synthetic earlier private note.", 1), id: earlierNoteId }
+      : note("Synthetic recent private note.", 2);
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ items: [item], next_cursor: pageCursor ? null : cursor }),
+    });
+  });
+
+  await page.goto("/notes");
+  await expect(page.getByRole("heading", { name: "Мои заметки" })).toBeVisible();
+  await expect(page.getByLabel("Текст заметки").nth(1)).toHaveValue(
+    "Synthetic recent private note.",
+  );
+  const loadMore = page.getByRole("button", { name: "Загрузить более ранние заметки" });
+  await expect(loadMore).toBeVisible();
+  await loadMore.click();
+  await expect(page.getByLabel("Текст заметки").nth(2)).toHaveValue(
+    "Synthetic earlier private note.",
+  );
+  await expect(loadMore).toHaveCount(0);
+  expect(requestedCursors).toContain(null);
+  expect(requestedCursors.filter((requestedCursor) => requestedCursor === cursor)).toEqual([
+    cursor,
+  ]);
+
+  const screenshotDirectory = resolve(
+    process.cwd(),
+    `../../.private/ui-review/t11-note-pagination-${randomUUID()}`,
+  );
+  await mkdir(screenshotDirectory, { recursive: true });
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await page.screenshot({
+      path: resolve(screenshotDirectory, `notes-pagination-${width}.png`),
       fullPage: true,
     });
   }

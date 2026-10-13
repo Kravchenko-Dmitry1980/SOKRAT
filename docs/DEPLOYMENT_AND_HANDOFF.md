@@ -14,6 +14,8 @@ Bootstrap проверяет точные Node/npm/Python версии и lockfi
 
 Start запускает существующий проверенный контейнер и два процесса (API и Next dev) на `127.0.0.1`, фиксируя собственные PID receipts в `.private/run`; занятый порт останавливает запуск без воздействия на чужой процесс. Синтетические E2E подменяют API fixtures; для полного локального бизнес-потока нужна база с подготовленными synthetic records. Не использовать реальные материалы как fixtures.
 
+Для первой локальной учётной записи запустить `python -m sokrat.cli create-admin` из `services/api` в интерактивном терминале: команда разрешена только для development/test PostgreSQL loopback, хранит пароль через интерактивный ввод и создаёт отдельную пустую организацию администратора. На старой локальной базе единственный активный системный администратор без членств может выполнить `python -m sokrat.cli bootstrap-admin-organization --login <login>`; команда откажет при любой существующей организации пользователя или при нескольких администраторах и не присоединяет его к готовым организациям. Не применять её, если у аккаунта уже есть организационная роль.
+
 ```powershell
 pwsh -NoProfile -File scripts/Stop-Local.ps1
 npm run e2e
@@ -40,11 +42,11 @@ Stable path принят `/books/ai-dentistry`; `SOKRAT_PUBLIC_BASE_URL` пок�
 
 T13 создаёт SVG+PNG локально `.private/qr/`, manifest URL/status/hashes, независимое декодирование. Проверенный technical sample ведёт на loopback и маркирован «Технический образец — не для печати». Print mode fail-closed без approved HTTPS/record; не считать example.invalid утверждённым доменом.
 
-После разрешения системный администратор подтверждает реальный переход в anonymous и invited режиме, замену file version без смены URL, HTTPS/redirect, поведение expired/no entitlement; владелец проверяет бумажный образец на реальном телефоне. Только тогда `print_approved`. Генерация/проверка QR этой стадией не исполняется: это deliverable реализации M0, инструменты ещё не созданы.
+Генерация technical QR и независимое декодирование выполнены в T13; это не утверждает URL и не создаёт `print_approved`. После разрешения системный администратор подтверждает реальный переход в anonymous и invited режиме, замену file version без смены URL, HTTPS/redirect, поведение expired/no entitlement; владелец проверяет бумажный образец на реальном телефоне. Только после этих действий может быть рассмотрен `print_approved`.
 
 ## Передача на размещение
 
-Передаётся заполненный [ADMIN_HANDOFF](templates/ADMIN_HANDOFF.md), [READER_TEXT](templates/READER_TEXT.md), versioned deployment manifest и redacted test report. Действующий CMS, сервер, домен, SSO/payment неизвестны; не закладывать доступ к ним как факт. Системный администратор может разместить ссылку/страницу входа на существующем сайте отдельно от приложения.
+Подготовлен фактический [ADMIN_HANDOFF_PACKET](ADMIN_HANDOFF_PACKET.md) и versioned [local-synthetic manifest](DEPLOYMENT_MANIFEST.local-synthetic.v1.json), а также redacted [test report](LOCAL_TEST_REPORT.md) и [READER_TEXT draft](templates/READER_TEXT.md). Пакет описывает только локальные synthetic evidence; это не production manifest и не поручение на размещение. Target-specific поля остаются пустыми в [ADMIN_HANDOFF template](templates/ADMIN_HANDOFF.md), поскольку действующий CMS, сервер, домен и SSO/payment неизвестны. Системный администратор может разместить ссылку/страницу входа на существующем сайте отдельно от приложения только по отдельному поручению.
 
 Production вариант: один HTTPS origin/reverse proxy, Next + FastAPI + same-code worker, отдельная PostgreSQL, закрытый storage. Не открывать PostgreSQL/API напрямую в интернет. Secret management/TLS/backups/retention/access owner подтверждаются перед rollout. Production build запрещает development cookie config и deterministic fixtures. Сервисы/volumes с префиксом sokrat; лицензии и vulnerability report проверены до deployment. Production topology ресурсами уточняется после согласования сервера, локальный budget CPU/RAM не обещает hosting SKU.
 

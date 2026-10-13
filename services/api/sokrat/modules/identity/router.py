@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session as DatabaseSession
 
 from ...config import Settings
 from ...db import create_database_engine
-from .models import LoginSession, Membership, Subject
+from .models import Invitation, LoginSession, Membership, ResetToken, Subject
 from .schemas import (
     AcceptInviteInput,
     AdminTokenIssueView,
@@ -42,6 +42,11 @@ from .service import (
     session_csrf,
     user_roles,
     utc_now,
+)
+from .throttle import (
+    SensitiveAttemptRateLimited,
+    clear_sensitive_failures,
+    record_sensitive_failure,
 )
 
 router = APIRouter(prefix="/api/v1")
@@ -149,6 +154,26 @@ def require_expiry(value: datetime, maximum: timedelta) -> None:
         raise HTTPException(status_code=422, detail="Срок действия выходит за допустимый интервал.")
 
 
+def record_sensitive_http_failure(
+    request: Request,
+    db: DatabaseSession,
+    settings: Settings,
+    purpose: str,
+    principal_id: str | None,
+) -> None:
+    remote_address = request.client.host if request.client else "unknown"
+    try:
+        record_sensitive_failure(db, settings, purpose, principal_id, remote_address)
+    except SensitiveAttemptRateLimited as error:
+        raise HTTPException(
+            status_code=429, detail="Слишком много попыток. Попробуйте позже."
+        ) from error
+    except IdentityConfigurationError as error:
+        raise HTTPException(
+            status_code=503, detail="Identity security configuration is unavailable."
+        ) from error
+
+
 @router.get("/auth/csrf", response_model=CsrfView, tags=["auth"])
 def issue_csrf(request: Request, response: Response) -> CsrfView:
     settings: Settings = request.app.state.settings
@@ -241,6 +266,17 @@ def accept_invite(
 ) -> UserView:
     settings: Settings = request.app.state.settings
     try:
+        token_hash = _digest(settings, "invitation", payload.token)
+        invitation_subject_id = db.scalar(
+            select(Invitation.subject_id).where(Invitation.token_hash == token_hash)
+        )
+    except IdentityConfigurationError as error:
+        raise HTTPException(
+            status_code=503, detail="Identity security configuration is unavailable."
+        ) from error
+    principal_id = str(invitation_subject_id) if invitation_subject_id else None
+    remote_address = request.client.host if request.client else "unknown"
+    try:
         subject, raw_session = accept_invitation(
             db,
             settings,
@@ -248,12 +284,15 @@ def accept_invite(
             payload.login,
             payload.password,
             request.cookies.get(SESSION_COOKIE),
+            commit=False,
         )
     except IdentityTokenInvalid as error:
+        record_sensitive_http_failure(request, db, settings, "invitation", principal_id)
         raise HTTPException(
             status_code=400, detail="Приглашение недействительно или истекло."
         ) from error
     except IdentityConflict as error:
+        record_sensitive_http_failure(request, db, settings, "invitation", principal_id)
         raise HTTPException(
             status_code=409, detail="Не удалось активировать эту учётную запись."
         ) from error
@@ -261,6 +300,8 @@ def accept_invite(
         raise HTTPException(
             status_code=503, detail="Identity security configuration is unavailable."
         ) from error
+    clear_sensitive_failures(db, settings, "invitation", principal_id, remote_address)
+    db.commit()
     configure_cookie(
         response,
         settings,
@@ -281,8 +322,20 @@ def reset_password_route(
 ) -> Response:
     settings: Settings = request.app.state.settings
     try:
-        reset_password(db, settings, payload.token, payload.new_password)
+        token_hash = _digest(settings, "password-reset", payload.token)
+        reset_subject_id = db.scalar(
+            select(ResetToken.subject_id).where(ResetToken.token_hash == token_hash)
+        )
+    except IdentityConfigurationError as error:
+        raise HTTPException(
+            status_code=503, detail="Identity security configuration is unavailable."
+        ) from error
+    principal_id = str(reset_subject_id) if reset_subject_id else None
+    remote_address = request.client.host if request.client else "unknown"
+    try:
+        reset_password(db, settings, payload.token, payload.new_password, commit=False)
     except IdentityTokenInvalid as error:
+        record_sensitive_http_failure(request, db, settings, "password-reset", principal_id)
         raise HTTPException(
             status_code=400, detail="Токен восстановления недействителен или истёк."
         ) from error
@@ -290,6 +343,8 @@ def reset_password_route(
         raise HTTPException(
             status_code=503, detail="Identity security configuration is unavailable."
         ) from error
+    clear_sensitive_failures(db, settings, "password-reset", principal_id, remote_address)
+    db.commit()
     clear_cookie(response, settings, SESSION_COOKIE)
     return Response(status_code=204, headers=dict(response.headers))
 
@@ -337,6 +392,15 @@ def issue_reset_token(
     db: Annotated[DatabaseSession, Depends(get_db)],
 ) -> AdminTokenIssueView:
     require_expiry(payload.expires_at, timedelta(minutes=30))
+    org_id = _invitation_org(db, subject)
+    target_membership = db.scalar(
+        select(Membership.subject_id).where(
+            Membership.org_id == org_id,
+            Membership.subject_id == payload.subject_id,
+        )
+    )
+    if target_membership is None:
+        raise HTTPException(status_code=404, detail="Учётная запись недоступна.")
     settings: Settings = request.app.state.settings
     try:
         record, raw_token = create_reset_token(

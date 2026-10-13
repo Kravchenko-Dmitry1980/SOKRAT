@@ -231,7 +231,10 @@ def book_landing(
     slug: str,
     request: Request,
     db: Annotated[DatabaseSession, Depends(get_db)],
+    response: Response,
 ) -> BookLanding:
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Cookie"
     book = db.scalar(select(Book).where(Book.slug == slug, Book.is_published.is_(True)))
     if book is None:
         raise HTTPException(status_code=404, detail="Материал не найден.")
@@ -271,7 +274,10 @@ def edition_manifest(
     id: UUID,
     subject: Annotated[Subject, Depends(get_subject)],
     db: Annotated[DatabaseSession, Depends(get_db)],
+    response: Response,
 ) -> EditionManifest:
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Cookie"
     try:
         book, edition, scope = authorize_edition(db, subject, id, "book.read")
     except ResourceNotFound as error:

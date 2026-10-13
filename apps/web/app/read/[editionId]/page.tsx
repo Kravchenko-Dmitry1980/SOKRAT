@@ -183,23 +183,26 @@ export default function ReadEditionPage() {
                 </ul>
               </nav>
             ) : null}
-            {resumeCourse ? (
-              <section className="progress-panel" aria-label="Позиция чтения">
-                <label className="notes-field" htmlFor="reader-progress-page">
-                  Страница PDF
-                  <input
-                    id="reader-progress-page"
-                    max={manifest.page_count}
-                    min={1}
-                    onChange={(event) => {
-                      const value = Number(event.target.value) || 1;
-                      setPdfPage(Math.max(1, Math.min(manifest.page_count, value)));
-                      setProgressNotice("");
-                    }}
-                    type="number"
-                    value={pdfPage ?? 1}
-                  />
-                </label>
+            <section className="progress-panel" aria-label="Позиция чтения">
+              <label className="notes-field" htmlFor="reader-progress-page">
+                Страница PDF
+                <input
+                  id="reader-progress-page"
+                  max={manifest.page_count}
+                  min={1}
+                  onChange={(event) => {
+                    const value = Number(event.target.value) || 1;
+                    setPdfPage(Math.max(1, Math.min(manifest.page_count, value)));
+                    setProgressNotice("");
+                  }}
+                  type="number"
+                  value={pdfPage ?? 1}
+                />
+              </label>
+              <p className="auth-hint">
+                Выберите страницу здесь, чтобы синхронизировать читалку и вопрос помощнику.
+              </p>
+              {resumeCourse ? (
                 <button
                   className="button-primary"
                   disabled={savingProgress || progressVersion === null}
@@ -208,22 +211,21 @@ export default function ReadEditionPage() {
                 >
                   {savingProgress ? "Сохраняем…" : "Сохранить позицию"}
                 </button>
-                {progressNotice ? (
-                  <p className="form-notice" role="status">
-                    {progressNotice}
-                  </p>
-                ) : null}
-                {progressError ? (
-                  <p className="auth-error" role="alert">
-                    {progressError}
-                  </p>
-                ) : null}
-              </section>
-            ) : progressError ? (
-              <p className="auth-status" role="status">
-                {progressError}
-              </p>
-            ) : null}
+              ) : null}
+              {progressNotice ? (
+                <p className="form-notice" role="status">
+                  {progressNotice}
+                </p>
+              ) : null}
+              {progressError ? (
+                <p
+                  className={resumeCourse ? "auth-error" : "auth-status"}
+                  role={resumeCourse ? "alert" : "status"}
+                >
+                  {progressError}
+                </p>
+              ) : null}
+            </section>
             <div className="reader-frame-wrap">
               <iframe
                 className="reader-frame"
@@ -271,6 +273,7 @@ export default function ReadEditionPage() {
                 courseId={manifest.dialogue_coverage[0].course_id}
                 editionId={manifest.edition_id}
                 onOpenSource={openCitation}
+                currentPdfPage={pdfPage}
               />
             ) : (
               <p className="socrates-note" role="note">

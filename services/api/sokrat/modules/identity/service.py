@@ -8,7 +8,7 @@ import hmac
 import secrets
 import time
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
@@ -22,6 +22,7 @@ from .models import (
     LoginSession,
     LoginThrottle,
     Membership,
+    Organization,
     ResetToken,
     RoleAssignment,
     Subject,
@@ -366,6 +367,8 @@ def accept_invitation(
     login: str,
     password: str,
     existing_session_token: str | None = None,
+    *,
+    commit: bool = True,
 ) -> tuple[Subject, str]:
     now = utc_now()
     digest = _digest(settings, "invitation", raw_token)
@@ -419,7 +422,8 @@ def accept_invitation(
         .values(revoked_at=now)
     )
     raw_session = issue_session(db, settings, subject, existing_session_token)
-    db.commit()
+    if commit:
+        db.commit()
     return subject, raw_session
 
 
@@ -459,7 +463,14 @@ def create_reset_token(
     return reset_token, raw_token
 
 
-def reset_password(db: DatabaseSession, settings: Settings, raw_token: str, password: str) -> None:
+def reset_password(
+    db: DatabaseSession,
+    settings: Settings,
+    raw_token: str,
+    password: str,
+    *,
+    commit: bool = True,
+) -> None:
     now = utc_now()
     digest = _digest(settings, "password-reset", raw_token)
     subject_id = db.scalar(select(ResetToken.subject_id).where(ResetToken.token_hash == digest))
@@ -496,7 +507,8 @@ def reset_password(db: DatabaseSession, settings: Settings, raw_token: str, pass
         .where(LoginSession.subject_id == subject.id, LoginSession.revoked_at.is_(None))
         .values(revoked_at=now)
     )
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def create_first_admin(engine, login: str, display_name: str, password: str) -> UUID:
@@ -521,8 +533,52 @@ def create_first_admin(engine, login: str, display_name: str, password: str) -> 
         subject.assignments.append(RoleAssignment(role="admin"))
         db.add(subject)
         db.flush()
+        _create_owner_workspace(db, subject)
         subject_id = subject.id
     return subject_id
+
+
+def _create_owner_workspace(db: DatabaseSession, subject: Subject) -> Organization:
+    organization = Organization(
+        slug=f"local-owner-{uuid4().hex}",
+        name="Локальная рабочая область",
+    )
+    db.add(organization)
+    db.flush()
+    db.add(Membership(org_id=organization.id, subject_id=subject.id, role="admin"))
+    return organization
+
+
+def bootstrap_admin_organization(engine, login: str) -> UUID:
+    """Give the sole unscoped first admin a separate, empty local organization."""
+    normalized = normalize_login(login)
+    if not 3 <= len(normalized) <= 120:
+        raise IdentityConflict("Login is outside the allowed length")
+
+    with DatabaseSession(engine) as db, db.begin():
+        db.execute(text("SELECT pg_advisory_xact_lock(1397704274)"))
+        subject = db.scalar(
+            select(Subject)
+            .join(RoleAssignment, RoleAssignment.subject_id == Subject.id)
+            .where(
+                Subject.login == normalized,
+                Subject.is_active.is_(True),
+                RoleAssignment.role == "admin",
+            )
+        )
+        admin_ids = db.scalars(
+            select(RoleAssignment.subject_id).where(RoleAssignment.role == "admin")
+        ).all()
+        if subject is None or len(admin_ids) != 1 or admin_ids[0] != subject.id:
+            raise IdentityConflict("Only the sole active first administrator can be bootstrapped")
+        existing_memberships = db.scalars(
+            select(Membership).where(Membership.subject_id == subject.id)
+        ).all()
+        if existing_memberships:
+            raise IdentityConflict("The administrator already has an organization membership")
+        organization = _create_owner_workspace(db, subject)
+        organization_id = organization.id
+    return organization_id
 
 
 def reset_admin_password(engine, login: str, password: str) -> UUID:

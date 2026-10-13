@@ -71,6 +71,7 @@ class ConversationList(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     items: list[ConversationView]
+    next_cursor: str | None = None
 
 
 class MessageInput(BaseModel):
@@ -134,3 +135,4 @@ class MessageList(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     items: list[MessageView]
+    next_cursor: str | None = None

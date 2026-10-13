@@ -9,12 +9,14 @@ from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Uuid, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from ...config import BUDGET_PROJECT_ID
+from ...pagination import decode_cursor, read_cursor_page
+from ..content.models import Book, BookEdition, Course
 from ..costs.models import BudgetPeriod
 from ..identity.models import IdentityBase, Membership, Subject
 from ..identity.router import get_db, get_subject
@@ -38,7 +40,7 @@ class AccessAdminRequest(IdentityBase):
     __tablename__ = "access_admin_requests"
     __table_args__ = (
         CheckConstraint(
-            "operation IN ('entitlement_grant', 'activation_code')",
+            "operation IN ('entitlement_grant', 'activation_code', 'offer_create')",
             name="ck_access_admin_requests_operation",
         ),
         CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'", name="ck_access_admin_request_hash"),
@@ -75,6 +77,38 @@ class OfferList(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     items: list[OfferView]
+
+
+class AdminResourceView(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    resource_type: Literal["book", "course"]
+    resource_id: UUID
+    edition_id: UUID | None
+    label: str
+
+
+class AdminResourceList(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    items: list[AdminResourceView]
+
+
+class OfferCreateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    title: str = Field(min_length=1, max_length=200)
+    resource_type: Literal["book", "course"]
+    resource_id: UUID
+    edition_id: UUID | None = None
+    capabilities: list[str] = Field(min_length=1, max_length=6)
+    access_duration_days: int | None = Field(default=None, ge=1, le=3650)
+    terms_text: str = Field(max_length=2000)
+
+    @field_validator("title", "terms_text")
+    @classmethod
+    def trim_text(cls, value: str) -> str:
+        return value.strip()
 
 
 class OfferUpdateInput(BaseModel):
@@ -166,6 +200,7 @@ class AuditList(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     items: list[AuditView]
+    next_cursor: str | None = None
 
 
 def _admin_org(db: Session, subject: Subject) -> UUID:
@@ -227,6 +262,93 @@ def _offer_for_org(db: Session, offer_id: UUID, org_id: UUID) -> AccessOffer:
     return offer
 
 
+def _validate_offer_target(db: Session, org_id: UUID, dto: OfferCreateInput) -> None:
+    if not dto.title or not set(dto.capabilities) <= RESOURCE_CAPABILITIES[dto.resource_type]:
+        raise HTTPException(status_code=422, detail="Параметры предложения не разрешены.")
+
+    if dto.resource_type == "book":
+        if dto.edition_id is None or "book.read" not in dto.capabilities:
+            raise HTTPException(status_code=422, detail="Для книги выберите редакцию и book.read.")
+        book = db.scalar(
+            select(Book).where(
+                Book.id == dto.resource_id,
+                Book.org_id == org_id,
+                Book.is_published.is_(True),
+            )
+        )
+        edition = db.scalar(
+            select(BookEdition).where(
+                BookEdition.id == dto.edition_id,
+                BookEdition.book_id == dto.resource_id,
+                BookEdition.org_id == org_id,
+                BookEdition.is_published.is_(True),
+            )
+        )
+        if book is None or edition is None:
+            raise HTTPException(status_code=404, detail="Опубликованный ресурс не найден.")
+        return
+
+    if dto.edition_id is not None:
+        raise HTTPException(status_code=422, detail="Предложение курса не закрепляет PDF-редакцию.")
+    course = db.scalar(
+        select(Course).where(
+            Course.id == dto.resource_id,
+            Course.org_id == org_id,
+            Course.is_published.is_(True),
+        )
+    )
+    if course is None:
+        raise HTTPException(status_code=404, detail="Опубликованный ресурс не найден.")
+
+
+@router.get("/admin/resources", response_model=AdminResourceList, tags=["admin"])
+def list_admin_resources(
+    response: Response,
+    subject: Annotated[Subject, Depends(get_subject)],
+    db: Annotated[Session, Depends(get_db)],
+) -> AdminResourceList:
+    org_id = _admin_org(db, subject)
+    book_rows = db.execute(
+        select(Book, BookEdition)
+        .join(
+            BookEdition,
+            (BookEdition.book_id == Book.id) & (BookEdition.org_id == Book.org_id),
+        )
+        .where(
+            Book.org_id == org_id,
+            Book.is_published.is_(True),
+            BookEdition.is_published.is_(True),
+        )
+        .order_by(Book.title, BookEdition.version.desc(), BookEdition.id)
+    ).all()
+    course_rows = db.scalars(
+        select(Course)
+        .where(Course.org_id == org_id, Course.is_published.is_(True))
+        .order_by(Course.title, Course.id)
+    ).all()
+    items = [
+        AdminResourceView(
+            resource_type="book",
+            resource_id=book.id,
+            edition_id=edition.id,
+            label=f"{book.title} — {edition.title} (редакция {edition.version})",
+        )
+        for book, edition in book_rows
+    ]
+    items.extend(
+        AdminResourceView(
+            resource_type="course",
+            resource_id=course.id,
+            edition_id=None,
+            label=course.title,
+        )
+        for course in course_rows
+    )
+    items.sort(key=lambda item: (item.label.casefold(), item.resource_type, str(item.resource_id)))
+    response.headers["Cache-Control"] = "private, no-store"
+    return AdminResourceList(items=items)
+
+
 @router.get("/admin/offers", response_model=OfferList, tags=["admin"])
 def list_offers(
     response: Response,
@@ -241,6 +363,69 @@ def list_offers(
     ).all()
     response.headers["Cache-Control"] = "private, no-store"
     return OfferList(items=[_view_offer(item) for item in offers])
+
+
+@router.post("/admin/offers", response_model=OfferView, status_code=201, tags=["admin"])
+def create_offer(
+    dto: OfferCreateInput,
+    response: Response,
+    subject: Annotated[Subject, Depends(get_subject)],
+    db: Annotated[Session, Depends(get_db)],
+    idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> OfferView:
+    org_id = _admin_org(db, subject)
+    response.headers["Cache-Control"] = "private, no-store"
+    request_hash = _canonical_hash(dto)
+    prior = _prior_request(db, subject, "offer_create", idempotency_key, request_hash)
+    if prior is not None:
+        offer = db.scalar(
+            select(AccessOffer).where(
+                AccessOffer.id == prior.resource_id,
+                AccessOffer.org_id == org_id,
+            )
+        )
+        if offer is None:
+            raise HTTPException(status_code=409, detail="Результат запроса больше недоступен.")
+        return _view_offer(offer)
+
+    _validate_offer_target(db, org_id, dto)
+    offer = AccessOffer(
+        org_id=org_id,
+        title=dto.title,
+        version=1,
+        resource_type=dto.resource_type,
+        resource_id=dto.resource_id,
+        edition_id=dto.edition_id,
+        capabilities=dto.capabilities,
+        access_duration_days=dto.access_duration_days,
+        terms_text=dto.terms_text,
+        is_active=False,
+    )
+    db.add(offer)
+    db.flush()
+    db.add(
+        AccessAdminRequest(
+            actor_id=subject.id,
+            operation="offer_create",
+            idempotency_key=idempotency_key,
+            request_hash=request_hash,
+            resource_id=offer.id,
+        )
+    )
+    _write_audit(
+        db,
+        org_id=org_id,
+        actor_id=subject.id,
+        event_type="AccessOfferCreated",
+        resource_type="offer",
+        resource_id=offer.id,
+        aggregate_version=offer.version,
+        metadata={"offer_version": offer.version, "is_active": offer.is_active},
+    )
+    db.flush()
+    result = _view_offer(offer)
+    db.commit()
+    return result
 
 
 @router.patch("/admin/offers/{id}", response_model=OfferView, tags=["admin"])
@@ -506,14 +691,23 @@ def get_admin_audit(
     response: Response,
     subject: Annotated[Subject, Depends(get_subject)],
     db: Annotated[Session, Depends(get_db)],
+    cursor: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> AuditList:
     org_id = _admin_org(db, subject)
-    rows = db.scalars(
-        select(AuditEvent)
-        .where(AuditEvent.org_id == org_id)
-        .order_by(AuditEvent.occurred_at.desc(), AuditEvent.id)
-        .limit(100)
-    ).all()
+    try:
+        position = decode_cursor(cursor)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail="Курсор страницы недопустим.") from error
+    rows, next_cursor = read_cursor_page(
+        db,
+        select(AuditEvent).where(AuditEvent.org_id == org_id),
+        timestamp_column=AuditEvent.occurred_at,
+        id_column=AuditEvent.id,
+        timestamp_attribute="occurred_at",
+        cursor=position,
+        limit=limit,
+    )
     response.headers["Cache-Control"] = "private, no-store"
     return AuditList(
         items=[
@@ -528,5 +722,6 @@ def get_admin_audit(
                 occurred_at=row.occurred_at,
             )
             for row in rows
-        ]
+        ],
+        next_cursor=next_cursor,
     )

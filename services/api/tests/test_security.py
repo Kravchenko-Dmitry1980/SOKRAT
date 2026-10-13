@@ -20,6 +20,14 @@ PUBLIC_OPERATIONS = {
     ("get", "/books/{slug}"),
 }
 UUID_PLACEHOLDER = "00000000-0000-4000-8000-0000000000a1"
+API_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
 
 
 def _path_for_unauthenticated_probe(path_template: str) -> str:
@@ -110,3 +118,54 @@ async def test_thirty_synthetic_sessions_read_their_scoped_dashboard_concurrentl
     assert len(results) == 30
     assert all(response.status_code == 200 for response in results)
     assert all(isinstance(response.json(), dict) for response in results)
+
+
+@pytest.mark.anyio
+async def test_api_security_headers_cover_success_and_error_responses(
+    retrieval_schema: RetrievalTestEnv,
+) -> None:
+    transport = httpx.ASGITransport(app=retrieval_schema.app, client=("198.51.100.88", 18080))
+    async with httpx.AsyncClient(transport=transport, base_url="http://sokrat.test") as client:
+        health = await client.get("/api/v1/health")
+        protected = await client.get("/api/v1/me/learning")
+        origin_rejected = await client.post("/api/v1/auth/logout", json={})
+
+    assert health.status_code == 200
+    assert protected.status_code == 401
+    assert origin_rejected.status_code == 403
+    for response in (health, protected, origin_rejected):
+        for name, value in API_SECURITY_HEADERS.items():
+            assert response.headers.get(name) == value, (
+                f"Missing or incorrect {name} on {response.status_code}"
+            )
+        assert "Strict-Transport-Security" not in response.headers
+        assert "X-Powered-By" not in response.headers
+
+
+@pytest.mark.anyio
+async def test_unhandled_api_errors_keep_security_headers_and_hide_details(
+    retrieval_schema: RetrievalTestEnv,
+) -> None:
+    def raise_synthetic_error() -> None:
+        raise RuntimeError("synthetic error detail")
+
+    retrieval_schema.app.add_api_route(
+        "/api/v1/security-error-probe",
+        raise_synthetic_error,
+        methods=["GET"],
+        include_in_schema=False,
+    )
+    transport = httpx.ASGITransport(
+        app=retrieval_schema.app,
+        client=("198.51.100.88", 18080),
+        raise_app_exceptions=False,
+    )
+    async with httpx.AsyncClient(transport=transport, base_url="http://sokrat.test") as client:
+        response = await client.get("/api/v1/security-error-probe")
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "INTERNAL_ERROR"
+    assert "synthetic error detail" not in response.text
+    assert response.headers.get("cache-control") == "private, no-store"
+    for name, value in API_SECURITY_HEADERS.items():
+        assert response.headers.get(name) == value

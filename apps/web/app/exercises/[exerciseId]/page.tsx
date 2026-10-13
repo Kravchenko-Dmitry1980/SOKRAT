@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-
+import { PatientDataWarning } from "../../../components/PatientDataWarning";
 import {
   type AttemptInput,
   type AttemptView,
@@ -184,18 +184,21 @@ export default function ExercisePage() {
                   ))}
                 </fieldset>
               ) : (
-                <label className="exercise-answer-label" htmlFor="exercise-answer">
-                  Ваш ответ
-                  <textarea
-                    id="exercise-answer"
-                    disabled={busy || attempt !== null}
-                    maxLength={10000}
-                    onChange={(event) => setAnswer(event.target.value)}
-                    required
-                    rows={6}
-                    value={answer}
-                  />
-                </label>
+                <>
+                  <PatientDataWarning />
+                  <label className="exercise-answer-label" htmlFor="exercise-answer">
+                    Ваш ответ
+                    <textarea
+                      id="exercise-answer"
+                      disabled={busy || attempt !== null}
+                      maxLength={10000}
+                      onChange={(event) => setAnswer(event.target.value)}
+                      required
+                      rows={6}
+                      value={answer}
+                    />
+                  </label>
+                </>
               )}
               <label className="exercise-share-option">
                 <input

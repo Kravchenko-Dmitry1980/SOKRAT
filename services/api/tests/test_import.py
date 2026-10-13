@@ -186,11 +186,16 @@ async def upload_asset(
     )
 
 
-def synthetic_pdf(label: str | None = "IV", *, active_action: bool = False) -> bytes:
-    body = (
-        b"BT /F1 12 Tf 72 720 Td (Synthetic SOKRAT import fixture contains enough text for "
-        b"quality review and is used only by automated technical tests.) Tj ET"
-    )
+def synthetic_pdf(
+    label: str | None = "IV",
+    *,
+    active_action: bool = False,
+    text: str = (
+        "Synthetic SOKRAT import fixture contains enough text for quality review "
+        "and is used only by automated technical tests."
+    ),
+) -> bytes:
+    body = b"BT /F1 12 Tf 72 720 Td (" + text.encode("ascii") + b") Tj ET"
     active_entry = b" /OpenAction << /S /JavaScript /JS (synthetic) >>" if active_action else b""
     page_labels = (
         b" /PageLabels << /Nums [0 << /P (" + label.encode() + b") >>] >>"
@@ -505,6 +510,86 @@ def test_parser_timeout_is_bounded_and_reported_without_retrying_content(
     assert worker.PROCESS_TIMEOUT_SECONDS == 300
 
 
+def test_parser_child_enforces_a_hard_memory_limit_before_large_allocation() -> None:
+    import subprocess
+    import sys
+
+    script = "\n".join(
+        (
+            "from sokrat.worker import _apply_parser_memory_limit",
+            "_apply_parser_memory_limit(128 * 1024 * 1024)",
+            "try:",
+            "    bytearray(256 * 1024 * 1024)",
+            "except MemoryError:",
+            "    raise SystemExit(0)",
+            "raise SystemExit(9)",
+        )
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=PROJECT_ROOT / "services" / "api",
+        capture_output=True,
+        check=False,
+        timeout=30,
+        text=True,
+    )
+
+    assert result.returncode == 0, (
+        f"parser memory cap was not enforced (exit {result.returncode}): {result.stderr}"
+    )
+
+
+def test_parser_cli_applies_memory_limit_before_reading_the_source(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from sokrat import worker
+
+    calls: list[str] = []
+
+    def apply_limit() -> None:
+        calls.append("limit")
+
+    def parse_source(path: str, extension: str) -> SimpleNamespace:
+        assert calls == ["limit"]
+        calls.append("parse")
+        return SimpleNamespace(
+            page_count=1,
+            segments=(),
+            quality_state="ready_for_review",
+            quality_report={},
+            text_based=True,
+        )
+
+    monkeypatch.setattr(worker, "_apply_parser_memory_limit", apply_limit)
+    monkeypatch.setattr(worker, "parse_source", parse_source)
+
+    assert worker._parse_source_cli("synthetic-private-source.pdf", ".pdf") == 0
+    assert calls == ["limit", "parse"]
+
+
+def test_parser_cli_fails_closed_if_memory_limit_cannot_be_applied(
+    monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
+) -> None:
+    from sokrat import worker
+
+    def fail_limit() -> None:
+        raise ImportFileError(
+            "parser_memory_limit_unavailable", "Не удалось установить лимит памяти парсера."
+        )
+
+    def parser_must_not_run(_path: str, _extension: str) -> None:
+        pytest.fail("The parser must not read a source without a resource limit.")
+
+    monkeypatch.setattr(worker, "_apply_parser_memory_limit", fail_limit)
+    monkeypatch.setattr(worker, "parse_source", parser_must_not_run)
+
+    assert worker._parse_source_cli("synthetic-private-source.pdf", ".pdf") == 2
+    response = json.loads(capsysbinary.readouterr().out)
+    assert response["error_code"] == "parser_memory_limit_unavailable"
+
+
 def test_docx_parser_rejects_traversal_and_bounded_archive_expansion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -551,6 +636,53 @@ def test_pdf_without_page_labels_does_not_invent_printed_page_numbers(tmp_path: 
 
     assert parsed.segments[0].locator["pdf_page_index"] == 0
     assert parsed.segments[0].locator["printed_page_label"] is None
+
+
+def test_pdf_text_extraction_stops_before_processing_text_past_page_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pypdf._page import PageObject
+
+    from sokrat.modules.content import importer
+
+    pdf_path = tmp_path / "synthetic-long-text.pdf"
+    pdf_path.write_bytes(synthetic_pdf(text="x" * (importer.MAX_FRAGMENT_CHARS + 1)))
+    original_extract_text = PageObject.extract_text
+    visitor_installed = False
+    oversized_operand_truncated = False
+
+    def observe_extract_text(self: PageObject, *args: object, **kwargs: object) -> str:
+        nonlocal visitor_installed, oversized_operand_truncated
+        visitor = kwargs.get("visitor_operand_before")
+        visitor_installed = callable(visitor)
+        if callable(visitor):
+
+            def observe_operand(operator: bytes, operands: object, cm: object, tm: object) -> None:
+                nonlocal oversized_operand_truncated
+                original_length = (
+                    len(operands[0])
+                    if operator == b"Tj"
+                    and isinstance(operands, list)
+                    and isinstance(operands[0], (str, bytes))
+                    else None
+                )
+                visitor(operator, operands, cm, tm)
+                if original_length is not None and len(operands[0]) < original_length:
+                    oversized_operand_truncated = True
+
+            kwargs["visitor_operand_before"] = observe_operand
+        return original_extract_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(PageObject, "extract_text", observe_extract_text)
+
+    parsed = parse_pdf(str(pdf_path))
+
+    assert visitor_installed is True
+    assert oversized_operand_truncated is True
+    assert parsed.segments[0].text == "x" * importer.MAX_FRAGMENT_CHARS
+    assert parsed.quality_state == "needs_review"
+    assert "page_text_truncated" in parsed.quality_report["warnings"]
+    assert parsed.quality_report["parser_version"] == "sokrat-import-2"
 
 
 def test_text_upload_rejects_non_utf8_and_html_payload() -> None:

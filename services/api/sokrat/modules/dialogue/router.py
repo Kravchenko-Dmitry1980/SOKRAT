@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from ...pagination import decode_cursor
 from ..access.service import ResourceNotFound
 from ..identity.models import Subject
 from ..identity.router import get_db, get_subject
@@ -71,13 +72,32 @@ def get_conversations(
     response: Response,
     subject: Annotated[Subject, Depends(get_subject)],
     db: Annotated[Session, Depends(get_db)],
+    cursor: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    course_id: UUID | None = None,
+    edition_id: UUID | None = None,
+    mode: Literal["explain", "discuss", "check"] | None = None,
 ) -> ConversationList:
+    if (course_id is None) != (edition_id is None):
+        raise HTTPException(status_code=422, detail="Курс и редакция задаются вместе.")
     try:
-        items = list_conversations(db, subject)
+        position = decode_cursor(cursor)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail="Курсор страницы недопустим.") from error
+    try:
+        items, next_cursor = list_conversations(
+            db,
+            subject,
+            cursor=position,
+            limit=limit,
+            course_id=course_id,
+            edition_id=edition_id,
+            mode=mode,
+        )
     except SQLAlchemyError as error:
         raise HTTPException(status_code=503, detail="Диалог временно недоступен.") from error
     _private(response)
-    return ConversationList(items=items)
+    return ConversationList(items=items, next_cursor=next_cursor)
 
 
 @router.get(
@@ -90,15 +110,21 @@ def get_messages(
     response: Response,
     subject: Annotated[Subject, Depends(get_subject)],
     db: Annotated[Session, Depends(get_db)],
+    cursor: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> MessageList:
     try:
-        items = read_messages(db, subject, id)
+        position = decode_cursor(cursor)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail="Курсор страницы недопустим.") from error
+    try:
+        items, next_cursor = read_messages(db, subject, id, cursor=position, limit=limit)
     except ResourceNotFound as error:
         raise HTTPException(status_code=404, detail="Диалог недоступен.") from error
     except SQLAlchemyError as error:
         raise HTTPException(status_code=503, detail="Диалог временно недоступен.") from error
     _private(response)
-    return MessageList(items=items)
+    return MessageList(items=items, next_cursor=next_cursor)
 
 
 @router.post(

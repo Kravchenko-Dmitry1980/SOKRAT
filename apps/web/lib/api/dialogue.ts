@@ -1,10 +1,12 @@
 import type { components } from "./schema";
 
 export type ConversationInput = components["schemas"]["ConversationInput"];
+export type ConversationList = components["schemas"]["ConversationList"];
 export type ConversationView = components["schemas"]["ConversationView"];
 export type ContextSelection = components["schemas"]["ContextSelection"];
 export type MessageAccepted = components["schemas"]["MessageAccepted"];
 export type MessageInput = components["schemas"]["MessageInput"];
+export type MessageList = components["schemas"]["MessageList"];
 export type MessageView = components["schemas"]["MessageView"];
 export type Citation = components["schemas"]["Citation"];
 export type JobView = components["schemas"]["JobView"];
@@ -30,10 +32,12 @@ function messageForCode(code: string): string {
       return "Этот запрос уже отправлен с другим содержимым.";
     case "DISCUSSION_LIMIT_REACHED":
       return "Можно задать не более трёх вопросов. Отправьте «Подведи итог».";
+    case "PERSONAL_MEDICAL_ADVICE_BLOCKED":
+      return "Запрос не сохранён. Используйте вымышленный учебный пример без данных пациента, диагнозов и назначений.";
     case "VALIDATION_ERROR":
       return "Проверьте вопрос и повторите отправку.";
     default:
-      return "Диалог временно недоступен. Вопрос сохранён, попробуйте обновить историю.";
+      return "Диалог временно недоступен. Не удалось определить, сохранился ли вопрос; обновите историю перед повторной отправкой.";
   }
 }
 
@@ -115,18 +119,30 @@ export function submitMessage(
   );
 }
 
-export async function getConversations(): Promise<ConversationView[]> {
-  const result = await send<{ items: ConversationView[] }>("/api/v1/conversations");
-  return result.items;
+export async function getLatestConversation(
+  courseId: string,
+  editionId: string,
+  mode: ConversationInput["mode"],
+): Promise<ConversationView | null> {
+  const query = new URLSearchParams({
+    course_id: courseId,
+    edition_id: editionId,
+    mode,
+    limit: "1",
+  });
+  const result = await send<ConversationList>(`/api/v1/conversations?${query.toString()}`);
+  return result.items[0] ?? null;
 }
 
 export function getJob(jobId: string): Promise<JobView> {
   return send<JobView>(`/api/v1/jobs/${encodeURIComponent(jobId)}`);
 }
 
-export async function getMessages(conversationId: string): Promise<MessageView[]> {
-  const result = await send<{ items: MessageView[] }>(
-    `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages`,
+export async function getMessages(conversationId: string, cursor?: string): Promise<MessageList> {
+  const query = new URLSearchParams();
+  if (cursor) query.set("cursor", cursor);
+  const suffix = query.size ? `?${query.toString()}` : "";
+  return send<MessageList>(
+    `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages${suffix}`,
   );
-  return result.items;
 }

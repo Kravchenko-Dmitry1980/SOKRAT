@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { IdentityRequestError, type IdentityUser, identityPost } from "@/lib/api/identity";
+import { resolveLoginDestination } from "@/lib/loginDestination";
 
 export default function LoginPage() {
   const [login, setLogin] = useState("");
@@ -16,7 +17,8 @@ export default function LoginPage() {
     setPending(true);
     try {
       await identityPost<IdentityUser>("/api/v1/auth/login", { login, password });
-      window.location.assign("/");
+      const destination = resolveLoginDestination(window.location.search, window.location.origin);
+      window.location.assign(destination);
     } catch (cause) {
       setError(
         cause instanceof IdentityRequestError

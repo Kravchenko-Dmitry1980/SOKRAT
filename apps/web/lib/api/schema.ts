@@ -825,7 +825,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Issue one-use password reset token */
+        /**
+         * Issue a one-use password reset token within the administrator's organization
+         * @description The administrator's sole organization is derived server-side. The target must be a member of that organization; a target outside it returns 404.
+         */
         post: operations["createResetToken"];
         delete?: never;
         options?: never;
@@ -918,6 +921,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List published resources in the administrator organization */
+        get: operations["listAdminResources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/offers": {
         parameters: {
             query?: never;
@@ -928,7 +948,8 @@ export interface paths {
         /** List versioned offers */
         get: operations["listOffers"];
         put?: never;
-        post?: never;
+        /** Create an inactive version 1 offer for a published organization resource */
+        post: operations["createOffer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1533,14 +1554,44 @@ export interface components {
             stop_kop: number;
             unknown_reservations: number;
         };
+        AdminResourceView: {
+            /** @enum {string} */
+            resource_type: "book" | "course";
+            /** Format: uuid */
+            resource_id: string;
+            edition_id: string | null;
+            label: string;
+        };
+        AdminResourceList: {
+            items: components["schemas"]["AdminResourceView"][];
+        };
         OfferView: {
             /** Format: uuid */
             id: string;
             title: string;
-            price_kop: number;
-            duration_days: number;
             version: number;
-            active: boolean;
+            /** @enum {string} */
+            resource_type: "book" | "course";
+            /** Format: uuid */
+            resource_id: string;
+            edition_id: string | null;
+            capabilities: string[];
+            access_duration_days: number | null;
+            terms_text: string;
+            is_active: boolean;
+        };
+        OfferCreateInput: {
+            title: string;
+            /** @enum {string} */
+            resource_type: "book" | "course";
+            /** Format: uuid */
+            resource_id: string;
+            /** @default null */
+            edition_id: string | null;
+            capabilities: string[];
+            /** @default null */
+            access_duration_days: number | null;
+            terms_text: string;
         };
         /** OfferUpdateInput */
         OfferUpdateInput: {
@@ -1562,12 +1613,15 @@ export interface components {
         };
         ConversationList: {
             items: components["schemas"]["ConversationView"][];
+            next_cursor?: string | null;
         };
         MessageList: {
             items: components["schemas"]["MessageView"][];
+            next_cursor?: string | null;
         };
         NoteList: {
             items: components["schemas"]["NoteView"][];
+            next_cursor?: string | null;
         };
         LessonList: {
             items: components["schemas"]["LessonView"][];
@@ -1589,12 +1643,18 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 /** Format: uuid */
-                actor_id: string;
-                action: string;
+                actor_id: string | null;
+                event_type: string;
+                resource_type: string;
+                /** Format: uuid */
+                resource_id: string;
+                aggregate_version: number;
+                /** @enum {string} */
+                result: "success" | "denied";
                 /** Format: date-time */
-                created_at: string;
+                occurred_at: string;
             }[];
-            next_cursor?: string;
+            next_cursor?: string | null;
         };
         /** AuthorDraftView */
         AuthorDraftView: {
@@ -1679,6 +1739,7 @@ export interface components {
         /** @description Error envelope; no sensitive details */
         Error: {
             headers: {
+                "Cache-Control": components["headers"]["CacheControlPrivateNoStore"];
                 [name: string]: unknown;
             };
             content: {
@@ -1688,7 +1749,13 @@ export interface components {
     };
     parameters: never;
     requestBodies: never;
-    headers: never;
+    headers: {
+        /**
+         * @description The response must not be stored by private or shared caches.
+         * @example private, no-store
+         */
+        CacheControlPrivateNoStore: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -1733,6 +1800,7 @@ export interface operations {
             /** @description Success */
             200: {
                 headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivateNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1767,6 +1835,7 @@ export interface operations {
             /** @description Success */
             200: {
                 headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivateNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1797,6 +1866,7 @@ export interface operations {
             /** @description No content */
             204: {
                 headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivateNoStore"];
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -1823,6 +1893,7 @@ export interface operations {
             /** @description Success */
             200: {
                 headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivateNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1857,6 +1928,7 @@ export interface operations {
             /** @description Success */
             201: {
                 headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivateNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1891,6 +1963,7 @@ export interface operations {
             /** @description No content */
             204: {
                 headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivateNoStore"];
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -2225,7 +2298,10 @@ export interface operations {
     };
     listNotes: {
         parameters: {
-            query?: never;
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2353,7 +2429,13 @@ export interface operations {
     };
     listConversations: {
         parameters: {
-            query?: never;
+            query?: {
+                cursor?: string;
+                limit?: number;
+                course_id?: string;
+                edition_id?: string;
+                mode?: "explain" | "discuss" | "check";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2415,7 +2497,10 @@ export interface operations {
     };
     listMessages: {
         parameters: {
-            query?: never;
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
             header?: never;
             path: {
                 id: string;
@@ -3418,6 +3503,7 @@ export interface operations {
             /** @description Success */
             201: {
                 headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivateNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3452,6 +3538,7 @@ export interface operations {
             /** @description Success */
             201: {
                 headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivateNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3604,6 +3691,7 @@ export interface operations {
         parameters: {
             query?: {
                 cursor?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -3618,6 +3706,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listAdminResources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminResourceList"];
                 };
             };
             400: components["responses"]["Error"];
@@ -3646,6 +3762,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfferList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    createOffer: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferCreateInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferView"];
                 };
             };
             400: components["responses"]["Error"];

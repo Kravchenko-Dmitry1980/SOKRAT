@@ -51,7 +51,137 @@ from .modules.operations.models import OperationJob
 LOGGER = logging.getLogger("sokrat.worker")
 HEARTBEAT_SECONDS = 15
 PROCESS_TIMEOUT_SECONDS = 300
+PARSER_PROCESS_MEMORY_LIMIT_BYTES = 1024 * 1024 * 1024
 IMPORT_WORKER_LOCK_KEY = 6_842_119_430_027_261_001
+_PARSER_JOB_HANDLE = None
+
+
+def _apply_parser_memory_limit(limit_bytes: int = PARSER_PROCESS_MEMORY_LIMIT_BYTES) -> None:
+    """Apply a hard address-space/commit limit to the isolated parser process."""
+    if limit_bytes <= 0:
+        raise ImportFileError(
+            "parser_memory_limit_unavailable", "Не удалось установить лимит памяти парсера."
+        )
+
+    if os.name == "nt":
+        _apply_windows_parser_memory_limit(limit_bytes)
+        return
+
+    try:
+        import resource
+
+        soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+        limits = [limit_bytes]
+        if soft != resource.RLIM_INFINITY:
+            limits.append(soft)
+        if hard != resource.RLIM_INFINITY:
+            limits.append(hard)
+        effective_limit = min(limits)
+        resource.setrlimit(resource.RLIMIT_AS, (effective_limit, effective_limit))
+    except (ImportError, OSError, ValueError, AttributeError) as error:
+        raise ImportFileError(
+            "parser_memory_limit_unavailable", "Не удалось установить лимит памяти парсера."
+        ) from error
+
+
+def _apply_windows_parser_memory_limit(limit_bytes: int) -> None:
+    """Constrain the current child process with a Windows Job Object."""
+    import ctypes
+    from ctypes import wintypes
+
+    class BasicLimitInformation(ctypes.Structure):
+        _fields_ = [
+            ("PerProcessUserTimeLimit", ctypes.c_longlong),
+            ("PerJobUserTimeLimit", ctypes.c_longlong),
+            ("LimitFlags", wintypes.DWORD),
+            ("MinimumWorkingSetSize", ctypes.c_size_t),
+            ("MaximumWorkingSetSize", ctypes.c_size_t),
+            ("ActiveProcessLimit", wintypes.DWORD),
+            ("Affinity", ctypes.c_size_t),
+            ("PriorityClass", wintypes.DWORD),
+            ("SchedulingClass", wintypes.DWORD),
+        ]
+
+    class IoCounters(ctypes.Structure):
+        _fields_ = [
+            ("ReadOperationCount", ctypes.c_ulonglong),
+            ("WriteOperationCount", ctypes.c_ulonglong),
+            ("OtherOperationCount", ctypes.c_ulonglong),
+            ("ReadTransferCount", ctypes.c_ulonglong),
+            ("WriteTransferCount", ctypes.c_ulonglong),
+            ("OtherTransferCount", ctypes.c_ulonglong),
+        ]
+
+    class ExtendedLimitInformation(ctypes.Structure):
+        _fields_ = [
+            ("BasicLimitInformation", BasicLimitInformation),
+            ("IoInfo", IoCounters),
+            ("ProcessMemoryLimit", ctypes.c_size_t),
+            ("JobMemoryLimit", ctypes.c_size_t),
+            ("PeakProcessMemoryUsed", ctypes.c_size_t),
+            ("PeakJobMemoryUsed", ctypes.c_size_t),
+        ]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.SetInformationJobObject.argtypes = (
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+    )
+    kernel32.SetInformationJobObject.restype = wintypes.BOOL
+    kernel32.GetCurrentProcessId.argtypes = ()
+    kernel32.GetCurrentProcessId.restype = wintypes.DWORD
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+    job_handle = kernel32.CreateJobObjectW(None, None)
+    if not job_handle:
+        error = ctypes.WinError(ctypes.get_last_error())
+        raise ImportFileError(
+            "parser_memory_limit_unavailable", "Не удалось установить лимит памяти парсера."
+        ) from error
+
+    limit = ExtendedLimitInformation()
+    limit.BasicLimitInformation.LimitFlags = 0x00000100  # JOB_OBJECT_LIMIT_PROCESS_MEMORY
+    limit.ProcessMemoryLimit = limit_bytes
+    configured = kernel32.SetInformationJobObject(
+        job_handle,
+        9,  # JobObjectExtendedLimitInformation
+        ctypes.byref(limit),
+        ctypes.sizeof(limit),
+    )
+    process_handle = kernel32.OpenProcess(
+        0x0100 | 0x0001,  # PROCESS_SET_QUOTA | PROCESS_TERMINATE
+        False,
+        kernel32.GetCurrentProcessId(),
+    )
+    if not configured or not process_handle:
+        error = ctypes.WinError(ctypes.get_last_error())
+        if process_handle:
+            kernel32.CloseHandle(process_handle)
+        kernel32.CloseHandle(job_handle)
+        raise ImportFileError(
+            "parser_memory_limit_unavailable", "Не удалось установить лимит памяти парсера."
+        ) from error
+
+    assigned = kernel32.AssignProcessToJobObject(job_handle, process_handle)
+    kernel32.CloseHandle(process_handle)
+    if not assigned:
+        error = ctypes.WinError(ctypes.get_last_error())
+        kernel32.CloseHandle(job_handle)
+        raise ImportFileError(
+            "parser_memory_limit_unavailable", "Не удалось установить лимит памяти парсера."
+        ) from error
+
+    global _PARSER_JOB_HANDLE
+    _PARSER_JOB_HANDLE = job_handle
 
 
 def _storage_root(settings: Settings) -> Path:
@@ -401,6 +531,7 @@ def run_once(engine: Engine, settings: Settings, worker_id: str | None = None) -
 
 def _parse_source_cli(path: str, extension: str) -> int:
     try:
+        _apply_parser_memory_limit()
         parsed = parse_source(path, extension)
     except ImportFileError as error:
         sys.stdout.buffer.write(

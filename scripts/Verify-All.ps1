@@ -1,6 +1,7 @@
 param(
     [ValidateSet('Synthetic')]
-    [string]$Mode = 'Synthetic'
+    [string]$Mode = 'Synthetic',
+    [switch]$ReuseLocalWebServer
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,10 +13,14 @@ $reportPath = Join-Path $reportsRoot "verify-$runId.json"
 $pythonPath = Join-Path $projectRoot '.venv/Scripts/python.exe'
 $steps = [Collections.Generic.List[object]]::new()
 $overallStatus = 'FAIL'
-$nextPath = Join-Path $projectRoot 'apps/web/.next'
-$preservedNextPath = Join-Path $projectRoot "apps/web/.next.codex-preserved-$runId"
+$webRoot = Join-Path $projectRoot 'apps/web'
+$webTsconfigPath = Join-Path $webRoot 'tsconfig.json'
+$webNextEnvPath = Join-Path $webRoot 'next-env.d.ts'
+$nextPath = Join-Path $webRoot '.next'
+$verificationBuildDirName = ".next-verify-$runId"
+$verificationBuildPath = Join-Path $webRoot $verificationBuildDirName
 $privateBuildPath = Join-Path $reportsRoot "next-build-$runId"
-$preservedExistingBuild = $false
+$preservedExistingBuild = Test-Path -LiteralPath $nextPath -PathType Container
 $buildOutputSavedPrivately = $false
 $backupPath = $null
 
@@ -98,7 +103,34 @@ function Invoke-FailFastStep {
     return $result
 }
 
+function Save-VerificationBuildPrivately {
+    if (-not (Test-Path -LiteralPath $verificationBuildPath -PathType Container)) {
+        return $false
+    }
+
+    $buildItem = Get-Item -LiteralPath $verificationBuildPath -Force
+    if (($buildItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Generated verification build is redirected; private save stopped.'
+    }
+    $resolvedWebRoot = (Resolve-Path -LiteralPath $webRoot).Path
+    $resolvedBuild = (Resolve-Path -LiteralPath $verificationBuildPath).Path
+    $relativeBuild = [IO.Path]::GetRelativePath($resolvedWebRoot, $resolvedBuild)
+    if ($relativeBuild -ne $verificationBuildDirName) {
+        throw 'Generated verification build resolved outside its unique app-local directory.'
+    }
+    if (Test-Path -LiteralPath $privateBuildPath) {
+        throw 'Unique private build-evidence path unexpectedly exists; existing files were left untouched.'
+    }
+
+    [void](Move-Item -LiteralPath $resolvedBuild -Destination $privateBuildPath)
+    Write-Host "Generated build saved privately: $privateBuildPath"
+    return $true
+}
+
 try {
+    if (Test-Path -LiteralPath $verificationBuildPath) {
+        throw 'Unique Next.js verification directory unexpectedly exists; existing files were left untouched.'
+    }
     Invoke-FailFastStep -Name 'api-pytest' -Executable $pythonPath -Arguments @(
         '-m', 'pytest', 'services/api/tests', '-q', '--tb=short'
     ) | Out-Null
@@ -113,25 +145,116 @@ try {
     Invoke-FailFastStep -Name 'web-typecheck' -Executable 'npm' -Arguments @('run', 'typecheck') | Out-Null
     Invoke-FailFastStep -Name 'web-vitest' -Executable 'npm' -Arguments @('test') | Out-Null
 
-    if (Test-Path -LiteralPath $nextPath) {
-        $nextItem = Get-Item -LiteralPath $nextPath -Force
-        if (($nextItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-            throw 'Existing Next.js build directory is redirected; build stopped to preserve it.'
+    $previousNextDistDir = $env:SOKRAT_NEXT_DIST_DIR
+    $tsconfigBeforeBuildBytes = [IO.File]::ReadAllBytes($webTsconfigPath)
+    $tsconfigBeforeBuildText = [IO.File]::ReadAllText($webTsconfigPath)
+    $nextEnvBeforeBuildBytes = [IO.File]::ReadAllBytes($webNextEnvPath)
+    $nextEnvBeforeBuildText = [IO.File]::ReadAllText($webNextEnvPath)
+    try {
+        $env:SOKRAT_NEXT_DIST_DIR = $verificationBuildDirName
+        Invoke-FailFastStep -Name 'next-build' -Executable 'npm' -Arguments @('run', 'build') | Out-Null
+    }
+    finally {
+        if ($null -eq $previousNextDistDir) {
+            Remove-Item Env:SOKRAT_NEXT_DIST_DIR -ErrorAction SilentlyContinue
         }
-        $resolvedNext = (Resolve-Path -LiteralPath $nextPath).Path
-        $webRoot = (Resolve-Path -LiteralPath (Join-Path $projectRoot 'apps/web')).Path.TrimEnd('\') + '\'
-        if (-not $resolvedNext.StartsWith($webRoot, [StringComparison]::OrdinalIgnoreCase)) {
-            throw 'Existing Next.js build directory resolves outside the web workspace; build stopped.'
+        else {
+            $env:SOKRAT_NEXT_DIST_DIR = $previousNextDistDir
         }
-        if (Test-Path -LiteralPath $preservedNextPath) {
-            throw 'Unique Next.js preservation path unexpectedly exists; existing files were left untouched.'
+
+        $tsconfigAfterBuildText = [IO.File]::ReadAllText($webTsconfigPath)
+        if ($tsconfigAfterBuildText -ne $tsconfigBeforeBuildText) {
+            try {
+                $tsconfigBefore = ConvertFrom-Json -InputObject $tsconfigBeforeBuildText -AsHashtable
+                $tsconfigAfter = ConvertFrom-Json -InputObject $tsconfigAfterBuildText -AsHashtable
+                $expectedIncludes = @($tsconfigBefore['include']) + @(
+                    "$verificationBuildDirName/types/**/*.ts",
+                    "$verificationBuildDirName/dev/types/**/*.ts"
+                )
+                $actualIncludes = @($tsconfigAfter['include'])
+                if (
+                    $actualIncludes.Count -ne $expectedIncludes.Count -or
+                    [string]::Join("`n", $actualIncludes) -cne [string]::Join("`n", $expectedIncludes)
+                ) {
+                    throw 'Next.js changed tsconfig include entries beyond the two generated paths for this run.'
+                }
+
+                [void]$tsconfigBefore.Remove('include')
+                [void]$tsconfigAfter.Remove('include')
+                $beforeWithoutIncludes = ConvertTo-Json -InputObject $tsconfigBefore -Depth 100 -Compress
+                $afterWithoutIncludes = ConvertTo-Json -InputObject $tsconfigAfter -Depth 100 -Compress
+                if ($beforeWithoutIncludes -cne $afterWithoutIncludes) {
+                    throw 'Next.js changed tsconfig settings beyond generated include paths.'
+                }
+
+                [IO.File]::WriteAllBytes($webTsconfigPath, $tsconfigBeforeBuildBytes)
+                Write-Host 'Restored apps/web/tsconfig.json after removing generated Next.js type paths.'
+            }
+            catch {
+                throw "Next.js changed apps/web/tsconfig.json unexpectedly; the file was preserved for review. $($_.Exception.Message)"
+            }
         }
-        Move-Item -LiteralPath $nextPath -Destination $preservedNextPath
-        $preservedExistingBuild = $true
+
+        $nextEnvAfterBuildText = [IO.File]::ReadAllText($webNextEnvPath)
+        if ($nextEnvAfterBuildText -cne $nextEnvBeforeBuildText) {
+            $generatedTypePrefix = "./$verificationBuildDirName/types/"
+            $generatedReferenceCount = [regex]::Matches(
+                $nextEnvAfterBuildText,
+                [regex]::Escape($generatedTypePrefix)
+            ).Count
+            $nextEnvBeforeEquivalent = $nextEnvAfterBuildText.Replace(
+                $generatedTypePrefix,
+                './.next/dev/types/'
+            )
+            if ($generatedReferenceCount -ne 2 -or $nextEnvBeforeEquivalent -cne $nextEnvBeforeBuildText) {
+                throw 'Next.js changed apps/web/next-env.d.ts beyond the two generated type paths for this run.'
+            }
+
+            [IO.File]::WriteAllBytes($webNextEnvPath, $nextEnvBeforeBuildBytes)
+            Write-Host 'Restored apps/web/next-env.d.ts after removing generated Next.js type paths.'
+        }
+    }
+    $buildOutputSavedPrivately = Save-VerificationBuildPrivately
+    if (-not $buildOutputSavedPrivately) {
+        throw 'Next.js reported success without creating the isolated verification build.'
     }
 
-    Invoke-FailFastStep -Name 'next-build' -Executable 'npm' -Arguments @('run', 'build') | Out-Null
-    Invoke-FailFastStep -Name 'playwright-e2e' -Executable 'npm' -Arguments @('run', 'e2e') | Out-Null
+    if ($ReuseLocalWebServer) {
+        $listeners = @(
+            Get-NetTCPConnection -State Listen -LocalPort 3100 -ErrorAction SilentlyContinue |
+                Where-Object { $_.LocalAddress -eq '127.0.0.1' }
+        )
+        if ($listeners.Count -eq 0) {
+            throw 'ReuseLocalWebServer was requested, but no loopback listener is active on port 3100.'
+        }
+        $healthResponse = Invoke-WebRequest -Uri 'http://127.0.0.1:3100/api/v1/health' -TimeoutSec 5 -UseBasicParsing
+        $healthPayload = $healthResponse.Content | ConvertFrom-Json
+        if (
+            $healthResponse.StatusCode -ne 200 -or
+            $healthPayload.status -ne 'ok' -or
+            $healthResponse.Headers['X-Content-Type-Options'] -ne 'nosniff'
+        ) {
+            throw 'The loopback service did not pass the SOKRAT health and security-header preflight.'
+        }
+        Write-Host 'Verified SOKRAT loopback health before reusing the local web server.'
+
+        $previousReuseServer = $env:SOKRAT_E2E_REUSE_SERVER
+        try {
+            $env:SOKRAT_E2E_REUSE_SERVER = 'true'
+            Invoke-FailFastStep -Name 'playwright-e2e' -Executable 'npm' -Arguments @('run', 'e2e') | Out-Null
+        }
+        finally {
+            if ($null -eq $previousReuseServer) {
+                Remove-Item Env:SOKRAT_E2E_REUSE_SERVER -ErrorAction SilentlyContinue
+            }
+            else {
+                $env:SOKRAT_E2E_REUSE_SERVER = $previousReuseServer
+            }
+        }
+    }
+    else {
+        Invoke-FailFastStep -Name 'playwright-e2e' -Executable 'npm' -Arguments @('run', 'e2e') | Out-Null
+    }
     Invoke-FailFastStep -Name 'privacy-paths' -Executable 'pwsh' -Arguments @(
         '-NoProfile', '-File', (Join-Path $projectRoot 'scripts/Check-Privacy.ps1')
     ) | Out-Null
@@ -183,20 +306,8 @@ catch {
     }
 }
 finally {
-    if ($preservedExistingBuild) {
-        if (Test-Path -LiteralPath $nextPath) {
-            $newBuild = (Resolve-Path -LiteralPath $nextPath).Path
-            $webRoot = (Resolve-Path -LiteralPath (Join-Path $projectRoot 'apps/web')).Path.TrimEnd('\') + '\'
-            if (-not $newBuild.StartsWith($webRoot, [StringComparison]::OrdinalIgnoreCase)) {
-                throw 'Generated Next.js output resolved outside the web workspace; preservation was stopped.'
-            }
-            if (Test-Path -LiteralPath $privateBuildPath) {
-                throw 'Unique private build-evidence path unexpectedly exists; files were left untouched.'
-            }
-            Move-Item -LiteralPath $nextPath -Destination $privateBuildPath
-            $buildOutputSavedPrivately = $true
-        }
-        Move-Item -LiteralPath $preservedNextPath -Destination $nextPath
+    if (-not $buildOutputSavedPrivately) {
+        $buildOutputSavedPrivately = Save-VerificationBuildPrivately
     }
 
     $report = [ordered]@{

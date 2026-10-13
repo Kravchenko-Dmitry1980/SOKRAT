@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
 const ownerId = "00000000-0000-4000-8000-000000000071";
@@ -227,7 +229,12 @@ test("author review and publication are separate versioned actions; only explici
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
-    await page.screenshot({ path: `test-results/author-${width}.png`, fullPage: true });
+    const screenshotDirectory = resolve(process.cwd(), "test-results", `author-${randomUUID()}`);
+    await mkdir(screenshotDirectory, { recursive: true });
+    await page.screenshot({
+      path: resolve(screenshotDirectory, `author-${width}.png`),
+      fullPage: true,
+    });
   }
 });
 
@@ -240,12 +247,29 @@ test("admin shows one-time credentials and updates an offer with optimistic vers
   let codeBody: unknown;
   let grantBody: unknown;
   let revokeBody: unknown;
+  let auditLimit: string | null = null;
 
   await page.route("**/api/v1/auth/csrf", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ token: "synthetic-csrf-token-0123456789" }),
+    });
+  });
+  await page.route("**/api/v1/admin/resources", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        items: [
+          {
+            resource_type: "course",
+            resource_id: "00000000-0000-4000-8000-000000000081",
+            edition_id: null,
+            label: "Synthetic reader course",
+          },
+        ],
+      }),
     });
   });
   await page.route("**/api/v1/admin/offers", async (route) => {
@@ -284,7 +308,8 @@ test("admin shows one-time credentials and updates an offer with optimistic vers
       }),
     });
   });
-  await page.route("**/api/v1/admin/audit", async (route) => {
+  await page.route(/\/api\/v1\/admin\/audit(?:\?.*)?$/, async (route) => {
+    auditLimit = new URL(route.request().url()).searchParams.get("limit");
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -363,6 +388,7 @@ test("admin shows one-time credentials and updates an offer with optimistic vers
     ),
   ).toBeVisible();
   expect(offerUpdateBody).toMatchObject({ title: "Updated synthetic offer", expected_version: 1 });
+  expect(auditLimit).toBe("100");
 
   await page.getByRole("button", { name: "Создать одноразовое приглашение" }).click();
   await expect(page.getByLabel("Одноразовый токен")).toHaveValue(
@@ -396,6 +422,113 @@ test("admin shows one-time credentials and updates an offer with optimistic vers
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
-    await page.screenshot({ path: `test-results/admin-${width}.png`, fullPage: true });
+    const screenshotDirectory = resolve(process.cwd(), "test-results", `admin-${randomUUID()}`);
+    await mkdir(screenshotDirectory, { recursive: true });
+    await page.screenshot({
+      path: resolve(screenshotDirectory, `admin-${width}.png`),
+      fullPage: true,
+    });
+  }
+});
+
+test("admin creates an inactive offer from an organization resource", async ({ page }) => {
+  const resourceId = "00000000-0000-4000-8000-000000000091";
+  const offerId = "00000000-0000-4000-8000-000000000092";
+  let createBody: unknown;
+  let storedOffer: Record<string, unknown> | null = null;
+
+  await page.route("**/api/v1/auth/csrf", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ token: "synthetic-csrf-token-0123456789" }),
+    });
+  });
+  await page.route("**/api/v1/admin/resources", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        items: [
+          {
+            resource_type: "course",
+            resource_id: resourceId,
+            edition_id: null,
+            label: "Synthetic published course",
+          },
+        ],
+      }),
+    });
+  });
+  await page.route("**/api/v1/admin/offers", async (route) => {
+    if (route.request().method() === "POST") {
+      createBody = route.request().postDataJSON();
+      storedOffer = {
+        ...(createBody as Record<string, unknown>),
+        id: offerId,
+        version: 1,
+        is_active: false,
+      };
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify(storedOffer),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ items: storedOffer ? [storedOffer] : [] }),
+    });
+  });
+  await page.route("**/api/v1/admin/usage", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        period_start: "2026-10-01",
+        spent_kop: 0,
+        held_kop: 0,
+        eval_spent_kop: 0,
+        eval_held_kop: 0,
+      }),
+    });
+  });
+  await page.route(/\/api\/v1\/admin\/audit(?:\?.*)?$/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ items: [] }),
+    });
+  });
+
+  await page.goto("/admin");
+  await expect(page.getByRole("heading", { name: "Доступ и предложения" })).toBeVisible();
+  await page.getByLabel("Название нового предложения").fill("Synthetic lesson offer");
+  await page.getByLabel("Опубликованный ресурс").selectOption(`course:${resourceId}:`);
+  await page.getByLabel("Чтение уроков").check();
+  await page.getByLabel("Срок доступа в днях").fill("30");
+  await page.getByLabel("Условия предложения").fill("Synthetic test terms only.");
+  await page.getByRole("button", { name: "Создать предложение" }).click();
+
+  await expect(
+    page.getByText("Предложение создано неактивным; проверьте права и условия перед выдачей."),
+  ).toBeVisible();
+  expect(createBody).toEqual({
+    title: "Synthetic lesson offer",
+    resource_type: "course",
+    resource_id: resourceId,
+    edition_id: null,
+    capabilities: ["lesson.read"],
+    access_duration_days: 30,
+    terms_text: "Synthetic test terms only.",
+  });
+
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
   }
 });

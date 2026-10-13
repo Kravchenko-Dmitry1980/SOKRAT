@@ -1,0 +1,111 @@
+{
+  "manifestVersion": 1,
+  "manifestType": "local-synthetic-evidence",
+  "createdOn": "2026-10-12",
+  "application": "SOKRAT",
+  "release": {
+    "status": "NOT_DEPLOYED",
+    "deploymentAuthorized": false,
+    "printApproved": false,
+    "pilotReady": false,
+    "sourceBranch": "codex/sokrat-m0-m1",
+    "sourceRevision": "121429b",
+    "workingTreeAtCapture": "uncommitted implementation, regression tests, and handoff/status/report documentation updates present; not a frozen deployment source"
+  },
+  "target": {
+    "environment": null,
+    "owner": null,
+    "administrator": null,
+    "publicHttpsOrigin": null,
+    "hostingProvider": null,
+    "reason": "Target host, domain, administrator, and deployment authorization are not confirmed."
+  },
+  "localRuntime": {
+    "profile": "synthetic",
+    "web": {
+      "bind": "127.0.0.1",
+      "port": 3100,
+      "url": "http://127.0.0.1:3100"
+    },
+    "api": {
+      "bind": "127.0.0.1",
+      "port": 8100,
+      "healthUrl": "http://127.0.0.1:8100/api/v1/health"
+    },
+    "database": {
+      "engine": "PostgreSQL",
+      "bind": "127.0.0.1",
+      "hostPort": 55432,
+      "databaseName": "sokrat",
+      "project": "sokrat-local"
+    },
+    "serviceReceipt": "20261012T103501Z-8ac4fd72",
+    "startCommands": [
+      "pwsh -NoProfile -File scripts/Bootstrap.ps1 -Mode Synthetic",
+      "pwsh -NoProfile -File scripts/Start-Local.ps1"
+    ],
+    "stopCommand": "pwsh -NoProfile -File scripts/Stop-Local.ps1"
+  },
+  "dependencies": [
+    {
+      "path": "package-lock.json",
+      "sha256": "2e1c8b1db417c6c2ccc2c2eaa76be41260a24021fd038a9246949255bbba6118"
+    },
+    {
+      "path": "services/api/uv.lock",
+      "sha256": "fe7b86fa2dd0281456086f1e9218b6159b57a88531d45c3c59cb2781d2f63c78"
+    }
+  ],
+  "capabilities": {
+    "aiProvider": "disabled",
+    "paidAiEnabled": false,
+    "externalContentAllowed": false,
+    "paymentsEnabled": false,
+    "voiceEnabled": false,
+    "telemetryEnabled": false
+  },
+  "contentAndPrivacy": {
+    "realBookSupplied": false,
+    "realMediaSupplied": false,
+    "personalDataInFixtures": false,
+    "privateContentIncluded": false,
+    "credentialsIncluded": false,
+    "storagePolicy": "Private server storage only after owner approval; no production storage target is configured."
+  },
+  "qr": {
+    "technicalSampleVerified": true,
+    "status": "NOT_FOR_PRINT",
+    "stablePath": "/books/ai-dentistry",
+    "publicHttpsOrigin": null,
+    "artifactsIncluded": false
+  },
+  "verification": {
+    "latestFullSyntheticRun": "48bd0b20c35d44749468e5478eccc1cb",
+    "verifyAllStepsPassed": 14,
+    "apiTestsPassed": 264,
+    "playwrightTestsPassed": 21,
+    "vitestTestsPassed": 4,
+    "privacyPathsChecked": 1079,
+    "secretBuildCandidatesChecked": 1445,
+    "summaryDocument": "LOCAL_TEST_REPORT.md",
+    "webLoginHttpStatus": 200,
+    "apiHealthHttpStatus": 200,
+    "ownerAuthenticatedWalkthrough": "PARTIAL",
+    "f01ToF12Reconciliation": "PENDING",
+    "activationCodeState": "REDEEMED",
+    "codeRedeemedAuditObserved": true,
+    "entitlementGrantAuditObserved": true,
+    "bookLandingOnInspectedSession": "INVITE_REQUIRED",
+    "redemptionActorSessionBinding": "DIFFERENT_ACCOUNT_CONFIRMED",
+    "sameReaderAccessApiTest": "PASS_1_OF_1",
+    "readerMembershipIndependentlyQueried": false
+  },
+  "readiness": {
+    "DOCS_READY": "PASS",
+    "TECH_READY": "NOT_READY",
+    "CONTENT_READY": "BLOCKED_EXTERNAL",
+    "PILOT_READY": "BLOCKED_EXTERNAL",
+    "PILOT_VALIDATED": "NOT_STARTED"
+  },
+  "externalBlockers": ["B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08"]
+}

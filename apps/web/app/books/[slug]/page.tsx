@@ -13,6 +13,10 @@ import {
 
 export default function BookPage() {
   const { slug } = useParams<{ slug: string }>();
+  const loginHref = {
+    pathname: "/login",
+    query: { next: `/books/${encodeURIComponent(slug)}` },
+  };
   const [book, setBook] = useState<BookLanding | null>(null);
   const [loadError, setLoadError] = useState("");
   const [code, setCode] = useState("");
@@ -71,7 +75,7 @@ export default function BookPage() {
           </span>
           <span>Сократ</span>
         </Link>
-        <Link className="topbar-note" href="/login">
+        <Link className="topbar-note" href={loginHref}>
           Войти
         </Link>
       </header>
@@ -125,7 +129,7 @@ export default function BookPage() {
                   ) : null}
                 </form>
                 <p className="auth-link">
-                  Нет входа в кабинет? <Link href="/login">Войти</Link>
+                  Нет входа в кабинет? <Link href={loginHref}>Войти</Link>
                 </p>
               </div>
             ) : (

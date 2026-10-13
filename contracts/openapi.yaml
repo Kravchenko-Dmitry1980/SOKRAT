@@ -80,6 +80,11 @@
                   "$ref": "#/components/schemas/CsrfView"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPrivateNoStore"
+              }
             }
           },
           "400": {
@@ -126,6 +131,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/UserView"
                 }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPrivateNoStore"
               }
             }
           },
@@ -189,7 +199,12 @@
         "x-required-capability": "session",
         "responses": {
           "204": {
-            "description": "No content"
+            "description": "No content",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPrivateNoStore"
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/Error"
@@ -247,6 +262,11 @@
                   "$ref": "#/components/schemas/UserView"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPrivateNoStore"
+              }
             }
           },
           "400": {
@@ -292,6 +312,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/UserView"
                 }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPrivateNoStore"
               }
             }
           },
@@ -355,7 +380,12 @@
         "x-required-capability": "reset-token",
         "responses": {
           "204": {
-            "description": "No content"
+            "description": "No content",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPrivateNoStore"
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/Error"
@@ -1065,7 +1095,29 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ]
       },
       "post": {
         "operationId": "createNote",
@@ -1378,7 +1430,60 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "course_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "edition_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "explain",
+                "discuss",
+                "check"
+              ]
+            }
+          }
+        ]
       }
     },
     "/conversations/{id}/messages": {
@@ -1433,6 +1538,26 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
             }
           }
         ]
@@ -3368,6 +3493,11 @@
                   "$ref": "#/components/schemas/AdminTokenIssueView"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPrivateNoStore"
+              }
             }
           },
           "400": {
@@ -3422,7 +3552,8 @@
     "/admin/reset-tokens": {
       "post": {
         "operationId": "createResetToken",
-        "summary": "Issue one-use password reset token",
+        "summary": "Issue a one-use password reset token within the administrator's organization",
+        "description": "The administrator's sole organization is derived server-side. The target must be a member of that organization; a target outside it returns 404.",
         "tags": [
           "admin"
         ],
@@ -3435,6 +3566,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/AdminTokenIssueView"
                 }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPrivateNoStore"
               }
             }
           },
@@ -3799,8 +3935,65 @@
               "type": "string",
               "maxLength": 200
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
           }
         ]
+      }
+    },
+    "/admin/resources": {
+      "get": {
+        "operationId": "listAdminResources",
+        "summary": "List published resources in the administrator organization",
+        "tags": [
+          "admin"
+        ],
+        "x-required-capability": "admin",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminResourceList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       }
     },
     "/admin/offers": {
@@ -3845,6 +4038,81 @@
           },
           "503": {
             "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createOffer",
+        "summary": "Create an inactive version 1 offer for a published organization resource",
+        "tags": [
+          "admin"
+        ],
+        "x-required-capability": "admin",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferCreateInput"
+              }
+            }
           }
         }
       }
@@ -6139,6 +6407,58 @@
           "unknown_reservations"
         ]
       },
+      "AdminResourceView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resource_type": {
+            "type": "string",
+            "enum": [
+              "book",
+              "course"
+            ]
+          },
+          "resource_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edition_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource_type",
+          "resource_id",
+          "edition_id",
+          "label"
+        ]
+      },
+      "AdminResourceList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminResourceView"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "OfferView": {
         "type": "object",
         "additionalProperties": false,
@@ -6148,33 +6468,134 @@
             "format": "uuid"
           },
           "title": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 300
-          },
-          "price_kop": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "duration_days": {
-            "type": "integer",
-            "minimum": 1
+            "type": "string"
           },
           "version": {
             "type": "integer",
             "minimum": 1
           },
-          "active": {
+          "resource_type": {
+            "type": "string",
+            "enum": [
+              "book",
+              "course"
+            ]
+          },
+          "resource_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edition_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "access_duration_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "terms_text": {
+            "type": "string"
+          },
+          "is_active": {
             "type": "boolean"
           }
         },
         "required": [
           "id",
           "title",
-          "price_kop",
-          "duration_days",
           "version",
-          "active"
+          "resource_type",
+          "resource_id",
+          "edition_id",
+          "capabilities",
+          "access_duration_days",
+          "terms_text",
+          "is_active"
+        ]
+      },
+      "OfferCreateInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "resource_type": {
+            "type": "string",
+            "enum": [
+              "book",
+              "course"
+            ]
+          },
+          "resource_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edition_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 6
+          },
+          "access_duration_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3650
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "terms_text": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "title",
+          "resource_type",
+          "resource_id",
+          "capabilities",
+          "terms_text"
         ]
       },
       "OfferUpdateInput": {
@@ -6257,6 +6678,13 @@
             "items": {
               "$ref": "#/components/schemas/ConversationView"
             }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
           }
         },
         "required": [
@@ -6272,6 +6700,13 @@
             "items": {
               "$ref": "#/components/schemas/MessageView"
             }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
           }
         },
         "required": [
@@ -6287,6 +6722,13 @@
             "items": {
               "$ref": "#/components/schemas/NoteView"
             }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
           }
         },
         "required": [
@@ -6383,8 +6825,12 @@
               "required": [
                 "id",
                 "actor_id",
-                "action",
-                "created_at"
+                "event_type",
+                "resource_type",
+                "resource_id",
+                "aggregate_version",
+                "result",
+                "occurred_at"
               ],
               "properties": {
                 "id": {
@@ -6392,15 +6838,38 @@
                   "format": "uuid"
                 },
                 "actor_id": {
-                  "type": "string",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
                   "format": "uuid"
                 },
-                "action": {
+                "event_type": {
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 120
                 },
-                "created_at": {
+                "resource_type": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "resource_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "aggregate_version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "result": {
+                  "type": "string",
+                  "enum": [
+                    "success",
+                    "denied"
+                  ]
+                },
+                "occurred_at": {
                   "type": "string",
                   "format": "date-time"
                 }
@@ -6408,7 +6877,10 @@
             }
           },
           "next_cursor": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 200
           }
         }
@@ -6634,7 +7106,22 @@
               "$ref": "#/components/schemas/Error"
             }
           }
+        },
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/CacheControlPrivateNoStore"
+          }
         }
+      }
+    },
+    "headers": {
+      "CacheControlPrivateNoStore": {
+        "description": "The response must not be stored by private or shared caches.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "private, no-store",
+        "required": true
       }
     }
   }

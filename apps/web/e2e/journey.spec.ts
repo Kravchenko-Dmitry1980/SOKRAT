@@ -106,7 +106,7 @@ test("synthetic reader journey keeps access, source, exercise, and saved state c
   await page.route("**/api/v1/me/learning", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: '{"courses":[]}' });
   });
-  await page.route("**/api/v1/conversations", async (route) => {
+  await page.route("**/api/v1/conversations**", async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({ status: 200, contentType: "application/json", body: '{"items":[]}' });
       return;
@@ -124,7 +124,7 @@ test("synthetic reader journey keeps access, source, exercise, and saved state c
       }),
     });
   });
-  await page.route(`**/api/v1/conversations/${conversationId}/messages`, async (route) => {
+  await page.route(`**/api/v1/conversations/${conversationId}/messages**`, async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({
         status: 200,

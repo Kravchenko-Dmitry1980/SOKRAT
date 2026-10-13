@@ -16,7 +16,7 @@ from test_retrieval import (
     authenticated_client,
 )
 
-from sokrat.modules.access.models import AccessOffer, Entitlement
+from sokrat.modules.access.models import AccessOffer, AuditEvent, Entitlement
 from sokrat.modules.content.models import Course, Publication
 from sokrat.modules.identity.models import Membership, Organization, RoleAssignment, Subject
 from sokrat.modules.identity.service import hash_password
@@ -495,6 +495,111 @@ async def test_admin_offer_version_does_not_rewrite_issued_entitlement_snapshot(
         assert entitlement is not None
         assert entitlement.offer_snapshot["offer_version"] == 1
         assert entitlement.offer_snapshot["terms_text"] == "Synthetic terms v1"
+
+
+@pytest.mark.anyio
+async def test_admin_can_list_only_published_resources_in_its_organization(
+    retrieval_schema: RetrievalTestEnv,
+) -> None:
+    env = retrieval_schema
+    course_id = env.course_ids["00000000-0000-4000-8000-000000000101"]
+    foreign_course_id = env.course_ids["00000000-0000-4000-8000-000000000102"]
+    subjects = _seed_subjects(env, course_id)
+
+    async with authenticated_client(env, subjects.admin) as admin:
+        response = await admin.get("/api/v1/admin/resources")
+
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert any(
+        item["resource_type"] == "course" and item["resource_id"] == str(course_id)
+        for item in items
+    )
+    assert not any(item["resource_id"] == str(foreign_course_id) for item in items)
+
+
+@pytest.mark.anyio
+async def test_non_admin_cannot_list_offer_resources(retrieval_schema: RetrievalTestEnv) -> None:
+    env = retrieval_schema
+    course_id = env.course_ids["00000000-0000-4000-8000-000000000101"]
+    subjects = _seed_subjects(env, course_id)
+
+    async with authenticated_client(env, subjects.reviewer) as reviewer:
+        response = await reviewer.get("/api/v1/admin/resources")
+
+    assert response.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_admin_creates_an_inactive_offer_with_idempotent_retry(
+    retrieval_schema: RetrievalTestEnv,
+) -> None:
+    env = retrieval_schema
+    course_id = env.course_ids["00000000-0000-4000-8000-000000000101"]
+    subjects = _seed_subjects(env, course_id)
+    payload = {
+        "title": "Synthetic lesson offer",
+        "resource_type": "course",
+        "resource_id": str(course_id),
+        "edition_id": None,
+        "capabilities": ["lesson.read"],
+        "access_duration_days": 30,
+        "terms_text": "Synthetic test terms only.",
+    }
+
+    async with authenticated_client(env, subjects.admin) as admin:
+        headers = await _write_headers(admin)
+        headers["Idempotency-Key"] = str(uuid4())
+        first = await admin.post("/api/v1/admin/offers", headers=headers, json=payload)
+        retry = await admin.post("/api/v1/admin/offers", headers=headers, json=payload)
+        changed = await admin.post(
+            "/api/v1/admin/offers",
+            headers=headers,
+            json={**payload, "title": "Different offer"},
+        )
+
+    assert first.status_code == 201
+    assert retry.status_code == 201
+    assert retry.json()["id"] == first.json()["id"]
+    assert changed.status_code == 409
+    assert first.json()["version"] == 1
+    assert first.json()["is_active"] is False
+    assert first.json()["resource_type"] == "course"
+    assert first.json()["resource_id"] == str(course_id)
+    with Session(env.engine) as db:
+        audit_rows = db.scalars(
+            select(AuditEvent).where(
+                AuditEvent.event_type == "AccessOfferCreated",
+                AuditEvent.resource_id == UUID(first.json()["id"]),
+            )
+        ).all()
+    assert len(audit_rows) == 1
+
+
+@pytest.mark.anyio
+async def test_admin_cannot_create_an_offer_for_a_foreign_course(
+    retrieval_schema: RetrievalTestEnv,
+) -> None:
+    env = retrieval_schema
+    course_id = env.course_ids["00000000-0000-4000-8000-000000000101"]
+    foreign_course_id = env.course_ids["00000000-0000-4000-8000-000000000102"]
+    subjects = _seed_subjects(env, course_id)
+    payload = {
+        "title": "Synthetic foreign offer",
+        "resource_type": "course",
+        "resource_id": str(foreign_course_id),
+        "edition_id": None,
+        "capabilities": ["lesson.read"],
+        "access_duration_days": 30,
+        "terms_text": "Synthetic test terms only.",
+    }
+
+    async with authenticated_client(env, subjects.admin) as admin:
+        headers = await _write_headers(admin)
+        headers["Idempotency-Key"] = str(uuid4())
+        response = await admin.post("/api/v1/admin/offers", headers=headers, json=payload)
+
+    assert response.status_code == 404
 
 
 @pytest.mark.anyio

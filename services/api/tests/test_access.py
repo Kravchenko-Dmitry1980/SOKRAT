@@ -391,6 +391,87 @@ async def test_guest_cannot_read_edition_file_or_receive_pdf_bytes(
 
 
 @pytest.mark.anyio
+async def test_admin_audit_uses_bounded_stable_cursor_pages(
+    access_schema: AccessTestEnv,
+) -> None:
+    content = seed_content(access_schema)
+    admin = _new_subject(f"admin-{uuid4().hex[:8]}@example.test")
+    admin.assignments.append(RoleAssignment(role="admin"))
+    foreign_org = Organization(
+        id=uuid4(), slug=f"audit-foreign-{uuid4().hex[:8]}", name="Synthetic Foreign Audit Org"
+    )
+    occurred_at = datetime(2026, 10, 12, tzinfo=UTC)
+    event_ids = [UUID(int=value) for value in range(100, 105)]
+    foreign_event_id = UUID(int=105)
+
+    with Session(access_schema.engine, expire_on_commit=False) as session:
+        session.add_all([admin, foreign_org])
+        session.flush()
+        session.add(Membership(org_id=content.org.id, subject_id=admin.id, role="admin"))
+        session.add_all(
+            [
+                AuditEvent(
+                    id=event_id,
+                    org_id=content.org.id,
+                    actor_id=admin.id,
+                    event_type=f"SyntheticAudit{index}",
+                    resource_type="book",
+                    resource_id=content.book.id,
+                    aggregate_version=1,
+                    result="success",
+                    metadata_json={},
+                    occurred_at=occurred_at,
+                )
+                for index, event_id in enumerate(event_ids)
+            ]
+            + [
+                AuditEvent(
+                    id=foreign_event_id,
+                    org_id=foreign_org.id,
+                    actor_id=admin.id,
+                    event_type="SyntheticForeignAudit",
+                    resource_type="book",
+                    resource_id=content.book.id,
+                    aggregate_version=1,
+                    result="success",
+                    metadata_json={},
+                    occurred_at=occurred_at,
+                )
+            ]
+        )
+        session.commit()
+
+    async with new_client(access_schema.app) as client:
+        await login(client, admin.login or "")
+        first = await client.get("/api/v1/admin/audit?limit=2")
+        assert first.status_code == 200
+        first_page = first.json()
+        assert first_page["next_cursor"]
+        second = await client.get(
+            "/api/v1/admin/audit", params={"limit": 2, "cursor": first_page["next_cursor"]}
+        )
+        assert second.status_code == 200
+        second_page = second.json()
+        assert second_page["next_cursor"]
+        third = await client.get(
+            "/api/v1/admin/audit", params={"limit": 2, "cursor": second_page["next_cursor"]}
+        )
+        assert third.status_code == 200
+        third_page = third.json()
+        malformed_cursor = await client.get("/api/v1/admin/audit?cursor=not-a-cursor")
+        oversized_page = await client.get("/api/v1/admin/audit?limit=101")
+
+    returned_ids = [
+        UUID(row["id"]) for page in (first_page, second_page, third_page) for row in page["items"]
+    ]
+    assert returned_ids == list(reversed(event_ids))
+    assert len(returned_ids) == len(set(returned_ids))
+    assert third_page["next_cursor"] is None
+    assert malformed_cursor.status_code == 422
+    assert oversized_page.status_code == 422
+
+
+@pytest.mark.anyio
 async def test_code_redemption_is_idempotent_for_the_same_owner(
     access_schema: AccessTestEnv,
 ) -> None:
@@ -542,6 +623,23 @@ async def test_book_landing_hides_edition_until_subject_has_read_access(
 
 
 @pytest.mark.anyio
+async def test_session_dependent_book_metadata_is_private_and_varies_by_cookie(
+    access_schema: AccessTestEnv,
+) -> None:
+    content = seed_content(access_schema)
+    async with new_client(access_schema.app) as reader:
+        await login(reader, content.reader_a.login or "")
+        await redeem(reader, content.book_code)
+        landing = await reader.get(f"/api/v1/books/{content.book.slug}")
+        manifest = await reader.get(f"/api/v1/editions/{content.edition.id}/manifest")
+
+    assert landing.status_code == manifest.status_code == 200
+    for response in (landing, manifest):
+        assert response.headers.get("cache-control") == "private, no-store"
+        assert response.headers.get("vary") == "Cookie"
+
+
+@pytest.mark.anyio
 async def test_twenty_concurrent_attempts_assign_one_code_to_one_owner(
     access_schema: AccessTestEnv,
 ) -> None:
@@ -556,9 +654,11 @@ async def test_twenty_concurrent_attempts_assign_one_code_to_one_owner(
         responses = await asyncio.gather(*tasks)
 
     winners = [response for response in responses if response.status_code == 200]
-    losers = [response for response in responses if response.status_code == 400]
+    invalid_codes = [response for response in responses if response.status_code == 400]
+    rate_limited = [response for response in responses if response.status_code == 429]
     assert len(winners) == 10
-    assert len(losers) == 10
+    assert len(invalid_codes) == 5
+    assert len(rate_limited) == 5
     winning_ids = {response.json()["id"] for response in winners}
     assert len(winning_ids) == 1
     with Session(access_schema.engine) as session:
@@ -572,6 +672,24 @@ async def test_twenty_concurrent_attempts_assign_one_code_to_one_owner(
         ).all()
     assert len(grants) == 1
     assert grants[0].subject_id in {content.reader_a.id, content.reader_b.id}
+
+
+@pytest.mark.anyio
+async def test_activation_code_attempts_are_limited_per_subject_and_peer(
+    access_schema: AccessTestEnv,
+) -> None:
+    content = seed_content(access_schema)
+    async with new_client(access_schema.app) as client:
+        await login(client, content.reader_a.login or "")
+        invalid_attempts = [
+            await redeem(client, f"synthetic-invalid-code-{attempt}") for attempt in range(5)
+        ]
+        blocked_invalid_code = await redeem(client, "synthetic-invalid-code-six")
+        valid_code_after_limit = await redeem(client, content.book_code)
+
+    assert [response.status_code for response in invalid_attempts] == [400] * 5
+    assert blocked_invalid_code.status_code == 429
+    assert valid_code_after_limit.status_code == 200
 
 
 @pytest.mark.anyio

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
@@ -75,7 +76,19 @@ test("book landing redeems a code without persisting it and unlocks the reader",
 
   await page.goto("/books/ai-dentistry");
   await expect(page.getByRole("heading", { name: "Synthetic learning book" })).toBeVisible();
-  const screenshotDirectory = resolve(process.cwd(), "../../.private/ui-review/t03");
+  const signInLinks = page.getByRole("link", { name: "Войти" });
+  await expect(signInLinks).toHaveCount(2);
+  for (const index of [0, 1]) {
+    const href = await signInLinks.nth(index).getAttribute("href");
+    expect(href).not.toBeNull();
+    expect(new URL(href as string, page.url()).searchParams.get("next")).toBe(
+      "/books/ai-dentistry",
+    );
+  }
+  const screenshotDirectory = resolve(
+    process.cwd(),
+    `../../.private/ui-review/t03-book-invite-${randomUUID()}`,
+  );
   await mkdir(screenshotDirectory, { recursive: true });
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -157,7 +170,10 @@ test("reader loads a protected manifest and requests its file through the same o
     "src",
     `/api/v1/editions/${editionId}/file#page=1&view=FitH`,
   );
-  const screenshotDirectory = resolve(process.cwd(), "../../.private/ui-review/t03");
+  const screenshotDirectory = resolve(
+    process.cwd(),
+    `../../.private/ui-review/t03-reader-${randomUUID()}`,
+  );
   await mkdir(screenshotDirectory, { recursive: true });
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });

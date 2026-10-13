@@ -1,6 +1,6 @@
 # Пакет системному администратору — шаблон
 
-Статус: NOT_DEPLOYED / NOT_FOR_PRINT. Документ не разрешает изменения боевых сайтов/DNS. Заполнить после реализации и поручения владельца.
+Статус: NOT_DEPLOYED / NOT_FOR_PRINT. Документ не разрешает изменения боевых сайтов/DNS. Фактические локальные evidence и следующий список действий заполнены в [пакете системному администратору](../ADMIN_HANDOFF_PACKET.md); этот шаблон оставлен для подтверждения target-specific полей после поручения владельца.
 
 | Поле | Подтверждение |
 |---|---|
@@ -8,7 +8,7 @@
 | Постоянный HTTPS base URL | Не подтверждено |
 | Stable path | `/books/ai-dentistry` |
 | Host/topology, ресурсы, TLS/reverse proxy | Не подтверждено |
-| Build/version + lock hashes + test report | Не создано |
+| Локальная версия + lock hashes + test report | Подготовлены в `ADMIN_HANDOFF_PACKET.md` и `DEPLOYMENT_MANIFEST.local-synthetic.v1.json`; production image/build package не создавался |
 | Storage/DB/backup scope, retention/access control | Не подтверждено |
 | Права на файл/публичные метаданные, версия/hash | Не подтверждено |
 | Provider/key budget/consent qualification | Не подтверждено |

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -13,7 +13,7 @@ from test_retrieval import RetrievalTestEnv, authenticated_client
 from sokrat.modules.access.models import Entitlement
 from sokrat.modules.content.models import Book, BookEdition, Course
 from sokrat.modules.identity.models import Subject
-from sokrat.modules.learning.models import LearningProgress
+from sokrat.modules.learning.models import LearningNote, LearningProgress
 
 pytest_plugins = ("test_retrieval",)
 
@@ -284,6 +284,65 @@ async def test_note_updates_use_compare_and_swap_and_remain_owner_private(
 
     assert others.status_code == 200 and others.json()["items"] == []
     assert denied.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_notes_use_bounded_cursor_pages_with_stable_order(
+    retrieval_schema: RetrievalTestEnv,
+) -> None:
+    env = retrieval_schema
+    course_id = env.course_ids["00000000-0000-4000-8000-000000000101"]
+    edition_id = env.edition_ids[str(course_id)]
+    reader = env.readers["alpha_reader"]
+    _grant_learning_access(env, reader, course_id)
+    with Session(env.engine) as db:
+        course = db.get(Course, course_id)
+        assert course is not None
+        base = datetime.now(UTC)
+        for index in range(5):
+            db.add(
+                LearningNote(
+                    id=uuid4(),
+                    owner_id=reader.id,
+                    org_id=course.org_id,
+                    edition_id=edition_id,
+                    body=f"Synthetic pagination note {index}.",
+                    locator=_pdf_locator(0),
+                    version=1,
+                    created_at=base + timedelta(seconds=index),
+                    updated_at=base + timedelta(seconds=index),
+                )
+            )
+        db.commit()
+
+    async with authenticated_client(env, reader) as client:
+        first = await client.get("/api/v1/me/notes?limit=2")
+        cursor = first.json().get("next_cursor")
+        second = await client.get(f"/api/v1/me/notes?limit=2&cursor={cursor}")
+        third_cursor = second.json().get("next_cursor")
+        third = await client.get(f"/api/v1/me/notes?limit=2&cursor={third_cursor}")
+        invalid_cursor = await client.get("/api/v1/me/notes?cursor=not-a-cursor")
+        oversized_page = await client.get("/api/v1/me/notes?limit=101")
+
+    assert first.status_code == second.status_code == third.status_code == 200
+    assert [note["body"] for note in first.json()["items"]] == [
+        "Synthetic pagination note 4.",
+        "Synthetic pagination note 3.",
+    ]
+    assert [note["body"] for note in second.json()["items"]] == [
+        "Synthetic pagination note 2.",
+        "Synthetic pagination note 1.",
+    ]
+    assert [note["body"] for note in third.json()["items"]] == ["Synthetic pagination note 0."]
+    all_ids = [
+        note["id"] for response in (first, second, third) for note in response.json()["items"]
+    ]
+    assert len(all_ids) == len(set(all_ids)) == 5
+    assert first.json()["next_cursor"]
+    assert second.json()["next_cursor"]
+    assert third.json()["next_cursor"] is None
+    assert invalid_cursor.status_code == 422
+    assert oversized_page.status_code == 422
 
 
 @pytest.mark.anyio

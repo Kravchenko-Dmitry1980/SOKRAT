@@ -16,6 +16,8 @@ import {
 export default function NotesPage() {
   const [learning, setLearning] = useState<LearningView | null>(null);
   const [notes, setNotes] = useState<NoteView[]>([]);
+  const [notesNextCursor, setNotesNextCursor] = useState<string | null>(null);
+  const [loadingMoreNotes, setLoadingMoreNotes] = useState(false);
   const [selectedEdition, setSelectedEdition] = useState("");
   const [body, setBody] = useState("");
   const [page, setPage] = useState(1);
@@ -32,6 +34,7 @@ export default function NotesPage() {
         if (!active) return;
         setLearning(overview);
         setNotes(result.items);
+        setNotesNextCursor(result.next_cursor ?? null);
         setSelectedEdition(overview.courses[0]?.edition_id ?? "");
         setDrafts(Object.fromEntries(result.items.map((note) => [note.id, note.body])));
       })
@@ -49,6 +52,29 @@ export default function NotesPage() {
       active = false;
     };
   }, []);
+
+  async function onLoadMoreNotes() {
+    if (!notesNextCursor || loadingMoreNotes) return;
+    setLoadingMoreNotes(true);
+    setError("");
+    try {
+      const result = await getNotes(notesNextCursor);
+      setNotes((current) => [...current, ...result.items]);
+      setDrafts((current) => ({
+        ...current,
+        ...Object.fromEntries(result.items.map((note) => [note.id, note.body])),
+      }));
+      setNotesNextCursor(result.next_cursor ?? null);
+    } catch (cause: unknown) {
+      setError(
+        cause instanceof LearningRequestError
+          ? cause.message
+          : "Следующую страницу заметок загрузить не удалось.",
+      );
+    } finally {
+      setLoadingMoreNotes(false);
+    }
+  }
 
   async function onCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -261,6 +287,16 @@ export default function NotesPage() {
               : "Для заметок нужен доступ к редакции книги."}
           </p>
         )}
+        {notesNextCursor ? (
+          <button
+            className="button-secondary"
+            disabled={loadingMoreNotes}
+            onClick={() => void onLoadMoreNotes()}
+            type="button"
+          >
+            {loadingMoreNotes ? "Загружаем…" : "Загрузить более ранние заметки"}
+          </button>
+        ) : null}
       </section>
     </main>
   );

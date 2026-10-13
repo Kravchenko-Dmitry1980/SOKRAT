@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
 const exerciseId = "00000000-0000-4000-8000-000000000061";
@@ -61,6 +64,11 @@ test("exercise keeps rubric private, labels the intentional error sample, and sa
   await page.goto(`/exercises/${exerciseId}`);
   await expect(page.getByRole("heading", { name: "Укажите ошибку в примере." })).toBeVisible();
   await expect(page.getByText("СИНТЕТИЧЕСКОЕ УПРАЖНЕНИЕ — НЕ ОЦЕНКА КОМПЕТЕНТНОСТИ")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Не вводите сюда данные реальных пациентов, имена или контакты, диагнозы и назначения. Используйте только вымышленные учебные примеры.",
+    ),
+  ).toBeVisible();
   await expect(page.getByText("Пример с намеренной ошибкой")).toBeVisible();
   await expect(page.getByText("Синтетический неверный пример для тестирования.")).toBeVisible();
   await expect(page.getByText(/rubric|answer key|эталонный ответ/i)).toHaveCount(0);
@@ -84,10 +92,22 @@ test("exercise keeps rubric private, labels the intentional error sample, and sa
   await expect(page.getByLabel("Передать ответ автору на проверку")).toBeChecked();
   await expect(page.getByRole("button", { name: "Отправить попытку" })).toBeDisabled();
 
+  const screenshotDirectory = resolve(
+    process.cwd(),
+    `../../.private/ui-review/t14-patient-warning-exercise-${randomUUID()}`,
+  );
+  await mkdir(screenshotDirectory, { recursive: true });
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
+    const answerBox = await page.getByLabel("Ваш ответ").boundingBox();
+    const formBox = await page.locator(".exercise-form").boundingBox();
+    expect(answerBox?.width).toBeGreaterThan((formBox?.width ?? 0) * 0.9);
+    await page.screenshot({
+      path: resolve(screenshotDirectory, `exercise-${width}.png`),
+      fullPage: true,
+    });
   }
 });

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
@@ -124,7 +125,7 @@ test("lesson player keeps synthetic media private and sends its exact transcript
       }),
     });
   });
-  await page.route("**/api/v1/conversations", async (route) => {
+  await page.route("**/api/v1/conversations**", async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({
         status: 200,
@@ -144,7 +145,7 @@ test("lesson player keeps synthetic media private and sends its exact transcript
       }),
     });
   });
-  await page.route(`**/api/v1/conversations/${conversationId}/messages`, async (route) => {
+  await page.route(`**/api/v1/conversations/${conversationId}/messages**`, async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({
         status: 200,
@@ -237,7 +238,10 @@ test("lesson player keeps synthetic media private and sends its exact transcript
       time_ms: 1000,
     });
 
-  const screenshotDirectory = resolve(process.cwd(), "../../.private/ui-review/t09");
+  const screenshotDirectory = resolve(
+    process.cwd(),
+    `../../.private/ui-review/t09-${randomUUID()}`,
+  );
   await mkdir(screenshotDirectory, { recursive: true });
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
