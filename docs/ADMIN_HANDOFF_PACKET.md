@@ -17,7 +17,7 @@
 | Параметр | Текущее подтверждённое состояние |
 |---|---|
 | Проект / стабильный маршрут | СОКРАТ; `/books/ai-dentistry` |
-| Локальный исходный код | Ветка `codex/sokrat-m0-m1`, HEAD `121429b`; рабочая копия содержит незакоммиченные изменения кода, тестов и документов, поэтому не является замороженным deployment source |
+| Локальный исходный код | Ветка `codex/sokrat-m0-m1`, implementation commit `fa675fc`; commit содержит локальные M0/M1 изменения и не проходил production qualification |
 | Зафиксированные зависимости | `package-lock.json` SHA-256 `2e1c8b1db417c6c2ccc2c2eaa76be41260a24021fd038a9246949255bbba6118`; `services/api/uv.lock` SHA-256 `fe7b86fa2dd0281456086f1e9218b6159b57a88531d45c3c59cb2781d2f63c78` |
 | Последняя полная локальная проверка | `Verify-All.ps1 -Mode Synthetic -ReuseLocalWebServer`, run `06514c7a31164a5cb1308ac6c486ac6c`, 14/14 шагов PASS; API 283/283, Playwright 30/30, Vitest 23/23; build/E2E/privacy/secret/dependency/backup checks PASS; отдельно T14 load: 30 сессий, 180/180 HTTP 200; apps/web/.next сохранён, `tsconfig.json` и `next-env.d.ts` восстановлены после временного Next build; отчёт `.private/reports/verify-06514c7a31164a5cb1308ac6c486ac6c.json` |
 | Последний полный API suite | 283/283 tests; 104 существующих Alembic path-separator warnings (13.10.2026). Verify-All после UI review fixes прошёл 14/14 с переиспользованием loopback-сервера и изолированной сборкой; прежний `.next` сохранён. |
