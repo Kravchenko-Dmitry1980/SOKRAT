@@ -29,6 +29,7 @@ Set-Location -LiteralPath 'D:\AI\Projects\Active\SOKRAT\services\api'
 
 | Документ | Назначение |
 |---|---|
+| [DEVELOPER_ONBOARDING](docs/DEVELOPER_ONBOARDING.md) | Быстрый вход коллеги: состояние, расположение кода, локальный запуск и безопасное получение доступа |
 | [CONCEPT_AND_SCOPE](docs/CONCEPT_AND_SCOPE.md) | Пользователи, M0/M1, сценарии, коммерческие комплекты, исключения |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | Модули, хранение, потоки, доверие, ресурсы |
 | [CONTRACTS](docs/CONTRACTS.md) | Данные, сервисы, HTTP, состояния и инварианты |
