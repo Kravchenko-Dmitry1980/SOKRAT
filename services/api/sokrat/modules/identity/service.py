@@ -53,6 +53,10 @@ class IdentityConflict(ValueError):
     """Raised when an identity record cannot be created in its current state."""
 
 
+class AdministratorAlreadyExists(IdentityConflict):
+    """Raised when first-admin setup encounters an existing admin role."""
+
+
 class LoginRateLimited(RuntimeError):
     """Raised after the persistent account-and-IP login threshold is reached."""
 
@@ -511,19 +515,21 @@ def reset_password(
         db.commit()
 
 
+def has_administrator(db: DatabaseSession) -> bool:
+    return (
+        db.scalar(select(RoleAssignment.subject_id).where(RoleAssignment.role == "admin").limit(1))
+        is not None
+    )
+
+
 def create_first_admin(engine, login: str, display_name: str, password: str) -> UUID:
     normalized = normalize_login(login)
     if not 3 <= len(normalized) <= 120 or not 8 <= len(password) <= 128:
         raise IdentityConflict("Login or password is outside the allowed length")
     with DatabaseSession(engine) as db, db.begin():
         db.execute(text("SELECT pg_advisory_xact_lock(1397704274)"))
-        if db.scalar(
-            select(Subject.id)
-            .join(RoleAssignment, RoleAssignment.subject_id == Subject.id)
-            .where(RoleAssignment.role == "admin")
-            .limit(1)
-        ):
-            raise IdentityConflict("An administrator already exists")
+        if has_administrator(db):
+            raise AdministratorAlreadyExists("An administrator already exists")
         subject = Subject(
             login=normalized,
             display_name=display_name.strip()[:200] or normalized,

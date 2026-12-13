@@ -6,13 +6,15 @@
 
 ## Локальный запуск
 
+Откройте PowerShell в папке, куда клонировали проект. Подготовьте инструменты по [инструкции для разработчика](docs/DEVELOPER_ONBOARDING.md#первый-запуск-на-windows). Затем выполните:
+
 ```powershell
-Set-Location -LiteralPath 'D:\AI\Projects\Active\SOKRAT'
-pwsh -NoProfile -File scripts/Bootstrap.ps1 -Mode Synthetic
-pwsh -NoProfile -File scripts/Start-Local.ps1
+pwsh -NoProfile -File scripts/Start-Dev.ps1 -Setup
 ```
 
-Открыть `http://127.0.0.1:3100/`. Health доступен на `http://127.0.0.1:8100/api/v1/health` и через same-origin proxy `http://127.0.0.1:3100/api/v1/health`. Остановить локальные процессы и базу командой `pwsh -NoProfile -File scripts/Stop-Local.ps1`; Docker volume сохраняется. Для браузерного E2E выполнить `npm run e2e`. При отсутствии локального Chromium один раз выполнить `npm --prefix apps/web run e2e:install`.
+Первый запуск на новой базе создаёт пользователя `admin` и просит ввести пароль разработки. После запуска откройте [страницу входа](http://127.0.0.1:3100/login). Приглашение для этой учётной записи не нужно. При следующих запусках достаточно `pwsh -NoProfile -File scripts/Start-Dev.ps1`. Если у вас уже есть локальный администратор, войдите под прежним логином и паролем.
+
+Для остановки выполните `pwsh -NoProfile -File scripts/Stop-Local.ps1`. Данные PostgreSQL сохраняются. Для браузерного E2E выполните `npm run e2e`. Если Chromium ещё не установлен, один раз выполните `npm --prefix apps/web run e2e:install`.
 
 Для локальной synthetic читалки команда запускается только после создания admin-учётки и миграций; она не создаёт приглашение или право доступа:
 

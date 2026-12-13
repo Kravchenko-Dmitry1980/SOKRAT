@@ -9,6 +9,7 @@ import sys
 from sqlalchemy.engine import Engine
 from sqlalchemy.engine.url import make_url
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session as DatabaseSession
 
 from .config import PROJECT_ROOT, Settings
 from .db import DatabaseNotConfigured, create_database_engine
@@ -20,9 +21,11 @@ from .modules.content.synthetic_demo import (
 )
 from .modules.dialogue.seed import SyntheticSeedConflict, seed_synthetic_corpus
 from .modules.identity.service import (
+    AdministratorAlreadyExists,
     IdentityConflict,
     bootstrap_admin_organization,
     create_first_admin,
+    has_administrator,
     reset_admin_password,
 )
 
@@ -42,6 +45,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     create_admin.add_argument("--login", help="Account login; prompted when omitted")
     create_admin.add_argument("--display-name", help="Display name; prompted when omitted")
+    create_admin.add_argument(
+        "--if-missing",
+        action="store_true",
+        help="Reuse existing local admin setup without prompting or changing credentials",
+    )
     bootstrap_admin = commands.add_parser(
         "bootstrap-admin-organization",
         help="Create a separate empty organization for the sole unscoped local administrator",
@@ -102,30 +110,47 @@ def _local_database_error(settings: Settings, operation: str) -> str | None:
     return None
 
 
-def _create_admin(login: str | None, display_name: str | None) -> int:
+def _create_admin(login: str | None, display_name: str | None, *, if_missing: bool = False) -> int:
     settings = Settings()
     configuration_error = _local_database_error(settings, "Создание администратора")
     if configuration_error is not None:
         print(configuration_error, file=sys.stderr)
         return 2
 
-    login = (login if login is not None else input("Логин администратора: ")).strip()
-    display_name = (
-        display_name if display_name is not None else input("Отображаемое имя: ")
-    ).strip()
-    password = getpass.getpass("Пароль (8–128 символов): ")
-    confirmation = getpass.getpass("Повторите пароль: ")
-    if password != confirmation:
-        print("Пароли не совпадают.", file=sys.stderr)
-        return 2
-    if not 8 <= len(password) <= 128:
-        print("Пароль должен содержать от 8 до 128 символов.", file=sys.stderr)
-        return 2
-
     engine = None
     try:
-        engine = create_database_engine(settings)
-        create_first_admin(engine, login, display_name, password)
+        if if_missing:
+            engine = create_database_engine(settings)
+            with DatabaseSession(engine) as db:
+                if has_administrator(db):
+                    print("Локальный администратор уже существует. Войдите с прежними данными.")
+                    return 0
+            if not sys.stdin.isatty():
+                print("Введите пароль в интерактивном терминале PowerShell.", file=sys.stderr)
+                return 2
+
+        login = (login if login is not None else input("Логин администратора: ")).strip()
+        display_name = (
+            display_name if display_name is not None else input("Отображаемое имя: ")
+        ).strip()
+        password = getpass.getpass("Пароль (8–128 символов): ")
+        confirmation = getpass.getpass("Повторите пароль: ")
+        if password != confirmation:
+            print("Пароли не совпадают.", file=sys.stderr)
+            return 2
+        if not 8 <= len(password) <= 128:
+            print("Пароль должен содержать от 8 до 128 символов.", file=sys.stderr)
+            return 2
+
+        if engine is None:
+            engine = create_database_engine(settings)
+        try:
+            create_first_admin(engine, login, display_name, password)
+        except AdministratorAlreadyExists:
+            if not if_missing:
+                raise
+            print("Локальный администратор уже существует. Войдите с прежними данными.")
+            return 0
     except (DatabaseNotConfigured, IdentityConflict, SQLAlchemyError):
         print(
             "Не удалось создать администратора. Проверьте локальную базу, миграции "
@@ -289,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "create-admin":
-        return _create_admin(args.login, args.display_name)
+        return _create_admin(args.login, args.display_name, if_missing=args.if_missing)
     if args.command == "bootstrap-admin-organization":
         return _bootstrap_admin_organization(args.login)
     if args.command == "reset-admin-password":

@@ -142,6 +142,7 @@ def test_bootstrap_admin_organization_cli_refuses_remote_database_before_connect
     "command",
     [
         ["create-admin", "--login", "synthetic-admin", "--display-name", "Synthetic Admin"],
+        ["create-admin", "--if-missing", "--login", "admin"],
         ["bootstrap-admin-organization", "--login", "synthetic-admin"],
         ["reset-admin-password"],
         ["seed-synthetic"],
@@ -149,6 +150,7 @@ def test_bootstrap_admin_organization_cli_refuses_remote_database_before_connect
     ],
     ids=[
         "create-admin",
+        "create-admin-if-missing",
         "bootstrap-admin",
         "reset-password",
         "seed-synthetic",

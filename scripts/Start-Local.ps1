@@ -1,3 +1,7 @@
+param(
+    [switch]$EnsureDevAdmin
+)
+
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $apiRoot = Join-Path $projectRoot 'services\api'
@@ -128,6 +132,18 @@ if (-not $databaseHealthy) {
 
 Assert-PortFree 8100
 Assert-PortFree 3100
+if ($EnsureDevAdmin) {
+    Push-Location $apiRoot
+    try {
+        & $pythonPath -m sokrat.cli create-admin --if-missing --login admin --display-name 'Администратор разработки'
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Не удалось подготовить локальную учётную запись. Запустите команду в интерактивном PowerShell и проверьте ввод пароля.'
+        }
+    }
+    finally {
+        Pop-Location
+    }
+}
 New-Item -ItemType Directory -Path $runRoot -Force | Out-Null
 New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
 

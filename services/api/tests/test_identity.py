@@ -532,6 +532,47 @@ async def test_create_admin_cli_prompts_for_password_and_never_prints_it(
     assert login.json()["roles"] == ["admin"]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("existing_login", [None, "owner@example.test"])
+async def test_create_admin_if_missing_keeps_local_credentials_on_repeat(
+    fresh_identity_schema: tuple[str, Engine, FastAPI],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    existing_login: str | None,
+) -> None:
+    from sokrat import cli
+    from sokrat.modules.identity.service import create_first_admin
+
+    _, engine, test_app = fresh_identity_schema
+    monkeypatch.setattr(cli, "Settings", lambda: test_app.state.settings)
+    monkeypatch.setattr(cli, "create_database_engine", lambda _settings: engine)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    command = ["create-admin", "--if-missing", "--login", "admin", "--display-name", "Dev Admin"]
+    if existing_login is None:
+        passwords = iter((TEST_PASSWORD, TEST_PASSWORD))
+        monkeypatch.setattr(cli.getpass, "getpass", lambda _prompt: next(passwords))
+        assert cli.main(command) == 0
+    else:
+        create_first_admin(engine, existing_login, "Existing Admin", TEST_PASSWORD)
+    monkeypatch.setattr(cli.getpass, "getpass", lambda _prompt: pytest.fail("already configured"))
+
+    assert cli.main(command) == 0
+    captured = capsys.readouterr()
+    assert TEST_PASSWORD not in captured.out + captured.err
+
+    expected_login = existing_login or "admin"
+    with Session(engine) as db:
+        assert db.scalars(select(Subject.login)).all() == [expected_login]
+        assert db.scalars(select(Membership.role)).all() == ["admin"]
+
+    async with client_for_test_app(test_app) as client:
+        login = await post_with_csrf(
+            client, "/api/v1/auth/login", {"login": expected_login, "password": TEST_PASSWORD}
+        )
+    assert login.status_code == 200
+    assert login.json()["roles"] == ["admin"]
+
+
 def test_bootstrap_admin_organization_isolated_from_existing_organizations(
     identity_schema: tuple[str, Engine, FastAPI],
     monkeypatch: pytest.MonkeyPatch,
