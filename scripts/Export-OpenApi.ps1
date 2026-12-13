@@ -4,7 +4,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-$pythonPath = Join-Path $projectRoot '.venv\Scripts\python.exe'
+$commonPath = Join-Path $PSScriptRoot 'Local.Common.ps1'
+. $commonPath
+$pythonPath = Get-SokratPythonPath -ProjectRoot $projectRoot
 if (-not (Test-Path -LiteralPath $pythonPath)) {
     throw 'Project Python environment is missing; run scripts/Bootstrap.ps1 first.'
 }
@@ -26,12 +28,12 @@ print(f"OpenAPI {contract['openapi']} valid; {len(contract['paths'])} paths")
     }
 
     if ($Check) {
-        $schemaPath = Join-Path $projectRoot 'apps\web\lib\api\schema.ts'
+        $schemaPath = Join-SokratPath -Base $projectRoot -Segments @('apps', 'web', 'lib', 'api', 'schema.ts')
         if (-not (Test-Path -LiteralPath $schemaPath -PathType Leaf)) {
             throw 'Generated TypeScript API schema is missing; run Export-OpenApi.ps1 to create it.'
         }
 
-        $temporaryDirectory = Join-Path $projectRoot '.private\tmp'
+        $temporaryDirectory = Join-SokratPath -Base $projectRoot -Segments @('.private', 'tmp')
         New-Item -ItemType Directory -Path $temporaryDirectory -Force | Out-Null
         $temporarySchema = Join-Path $temporaryDirectory "openapi-schema-$([guid]::NewGuid().ToString('N')).ts"
         try {

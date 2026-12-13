@@ -4,24 +4,24 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-$apiRoot = Join-Path $projectRoot 'services\api'
-$webRoot = Join-Path $projectRoot 'apps\web'
+$commonPath = Join-Path $PSScriptRoot 'Local.Common.ps1'
+. $commonPath
+$apiRoot = Join-SokratPath -Base $projectRoot -Segments @('services', 'api')
+$webRoot = Join-SokratPath -Base $projectRoot -Segments @('apps', 'web')
 $venvPath = Join-Path $projectRoot '.venv'
-$composeFile = Join-Path $projectRoot 'infra\compose.yaml'
+$composeFile = Join-SokratPath -Base $projectRoot -Segments @('infra', 'compose.yaml')
 $envFile = Join-Path $projectRoot '.env'
-$runRoot = Join-Path $projectRoot '.private\run'
-$logRoot = Join-Path $projectRoot '.private\logs'
-$pythonPath = Join-Path $venvPath 'Scripts\python.exe'
+$runRoot = Join-SokratPath -Base $projectRoot -Segments @('.private', 'run')
+$logRoot = Join-SokratPath -Base $projectRoot -Segments @('.private', 'logs')
+$pythonPath = Get-SokratPythonPath -ProjectRoot $projectRoot
 $nodePath = (Get-Command node -ErrorAction Stop).Source
-$nextCli = Join-Path $projectRoot 'node_modules\next\dist\bin\next'
+$nextCli = Join-SokratPath -Base $projectRoot -Segments @('node_modules', 'next', 'dist', 'bin', 'next')
+$webExpectedCommand = if ($IsWindows) { 'next\dist\bin\next' } else { $nextCli }
 $runId = '{0}-{1}' -f (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ'), ([guid]::NewGuid().ToString('N').Substring(0, 8))
 $started = [System.Collections.Generic.List[object]]::new()
 
 function Assert-PortFree([int]$Port) {
-    $listeners = @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue)
-    if ($listeners.Count -gt 0) {
-        throw "Local port $Port is already in use; no existing process was inspected or stopped."
-    }
+    Assert-SokratPortFree -Port $Port
 }
 
 function Wait-Http([string]$Uri, [int]$ProcessId) {
@@ -62,18 +62,37 @@ function Write-Receipt($Entry) {
 }
 
 function Stop-OwnedProcess($Entry) {
-    $processInfo = Get-CimInstance Win32_Process -Filter "ProcessId = $($Entry.Process.Id)" -ErrorAction SilentlyContinue
-    if (-not $processInfo) {
-        return
+    $snapshot = @(Get-SokratProcessSnapshot)
+    $processInfo = @($snapshot | Where-Object { $_.ProcessId -eq $Entry.Process.Id } | Select-Object -First 1)
+    if ($processInfo.Count -eq 0) {
+        return Stop-SokratOrphanServiceProcesses -ProjectRoot $projectRoot -Service $Entry.Service -ExpectedCommand $Entry.ExpectedCommand
     }
-    $command = [string]$processInfo.CommandLine
-    if (
-        $command.IndexOf($projectRoot, [StringComparison]::OrdinalIgnoreCase) -lt 0 -or
-        $command.IndexOf($Entry.ExpectedCommand, [StringComparison]::OrdinalIgnoreCase) -lt 0
-    ) {
-        return
+    if (-not (Test-SokratProcessIdentity -Process $processInfo[0] -ProjectRoot $projectRoot -Executable $Entry.Executable -ExpectedCommand $Entry.ExpectedCommand -Service $Entry.Service)) {
+        # The caller records an unverified receipt so shutdown can leave this process alone.
+        return $false
     }
-    Stop-Process -Id $Entry.Process.Id -Force -ErrorAction SilentlyContinue
+    Stop-SokratProcessTree -RootProcessId $Entry.Process.Id -VerifiedRootCommand $processInfo[0].CommandLine
+    return $true
+}
+
+function Stop-StartedProcesses {
+    foreach ($entry in $started) {
+        $stopped = $false
+        try {
+            $stopped = Stop-OwnedProcess $entry
+        }
+        catch {
+            $stopped = $false
+        }
+        if ($stopped -and (Test-Path -LiteralPath $entry.ReceiptPath)) {
+            $receipt = Get-Content -LiteralPath $entry.ReceiptPath -Raw | ConvertFrom-Json
+            $receipt.stoppedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
+            $receipt | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $entry.ReceiptPath -Encoding utf8NoBOM
+        }
+        elseif (-not $stopped) {
+            Write-Output "Could not safely stop the SOKRAT $($entry.Service) process; its receipt remains active."
+        }
+    }
 }
 
 if (-not (Test-Path -LiteralPath $pythonPath) -or -not (Test-Path -LiteralPath $nextCli)) {
@@ -137,7 +156,7 @@ if ($EnsureDevAdmin) {
     try {
         & $pythonPath -m sokrat.cli create-admin --if-missing --login admin --display-name 'Администратор разработки'
         if ($LASTEXITCODE -ne 0) {
-            throw 'Не удалось подготовить локальную учётную запись. Запустите команду в интерактивном PowerShell и проверьте ввод пароля.'
+            throw 'Не удалось подготовить локальную учётную запись. Запустите команду в интерактивном PowerShell 7 и проверьте ввод пароля.'
         }
     }
     finally {
@@ -151,14 +170,18 @@ try {
     $apiReceipt = Join-Path $runRoot "$runId-api.json"
     $apiStdout = Join-Path $logRoot "$runId-api.stdout.log"
     $apiStderr = Join-Path $logRoot "$runId-api.stderr.log"
-    $apiProcess = Start-Process `
-        -FilePath $pythonPath `
-        -ArgumentList @('-m', 'uvicorn', 'sokrat.main:app', '--host', '127.0.0.1', '--port', '8100') `
-        -WorkingDirectory $apiRoot `
-        -PassThru `
-        -WindowStyle Hidden `
-        -RedirectStandardOutput $apiStdout `
-        -RedirectStandardError $apiStderr
+    $apiStartOptions = @{
+        FilePath = $pythonPath
+        ArgumentList = @('-m', 'uvicorn', 'sokrat.main:app', '--host', '127.0.0.1', '--port', '8100')
+        WorkingDirectory = $apiRoot
+        PassThru = $true
+        RedirectStandardOutput = $apiStdout
+        RedirectStandardError = $apiStderr
+    }
+    if ($IsWindows) {
+        $apiStartOptions.WindowStyle = 'Hidden'
+    }
+    $apiProcess = Start-Process @apiStartOptions
     $apiEntry = [pscustomobject]@{
         Service = 'api'
         Process = $apiProcess
@@ -173,19 +196,41 @@ try {
     $webReceipt = Join-Path $runRoot "$runId-web.json"
     $webStdout = Join-Path $logRoot "$runId-web.stdout.log"
     $webStderr = Join-Path $logRoot "$runId-web.stderr.log"
-    $webProcess = Start-Process `
-        -FilePath $nodePath `
-        -ArgumentList @($nextCli, 'dev', '--hostname', '127.0.0.1', '--port', '3100') `
-        -WorkingDirectory $webRoot `
-        -PassThru `
-        -WindowStyle Hidden `
-        -RedirectStandardOutput $webStdout `
-        -RedirectStandardError $webStderr `
-        -Environment @{ NEXT_TELEMETRY_DISABLED = '1' }
+    $previousTelemetrySetting = $env:NEXT_TELEMETRY_DISABLED
+    $env:NEXT_TELEMETRY_DISABLED = '1'
+    try {
+        $webStartOptions = @{
+            FilePath = $nodePath
+            ArgumentList = @(
+                ('"{0}"' -f $nextCli),
+                'dev',
+                '--hostname',
+                '127.0.0.1',
+                '--port',
+                '3100'
+            )
+            WorkingDirectory = $webRoot
+            PassThru = $true
+            RedirectStandardOutput = $webStdout
+            RedirectStandardError = $webStderr
+        }
+        if ($IsWindows) {
+            $webStartOptions.WindowStyle = 'Hidden'
+        }
+        $webProcess = Start-Process @webStartOptions
+    }
+    finally {
+        if ($null -eq $previousTelemetrySetting) {
+            Remove-Item Env:NEXT_TELEMETRY_DISABLED -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:NEXT_TELEMETRY_DISABLED = $previousTelemetrySetting
+        }
+    }
     $webEntry = [pscustomobject]@{
         Service = 'web'
         Process = $webProcess
-        ExpectedCommand = 'next\dist\bin\next'
+        ExpectedCommand = $webExpectedCommand
         Executable = $nodePath
         WorkingDirectory = $webRoot
         ReceiptPath = $webReceipt
@@ -197,15 +242,29 @@ try {
     Wait-Http 'http://127.0.0.1:3100/' $webProcess.Id
     Write-Output 'SOKRAT local services are ready at http://127.0.0.1:3100 and http://127.0.0.1:8100.'
     Write-Output "Run receipt: $runId"
-}
-catch {
-    foreach ($entry in $started) {
-        Stop-OwnedProcess $entry
-        if (Test-Path -LiteralPath $entry.ReceiptPath) {
-            $receipt = Get-Content -LiteralPath $entry.ReceiptPath -Raw | ConvertFrom-Json
-            $receipt.stoppedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
-            $receipt | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $entry.ReceiptPath -Encoding utf8NoBOM
+    if ($IsMacOS) {
+        Write-Output 'Keep this terminal open while using SOKRAT. Press Ctrl+C to stop the web and API processes.'
+        try {
+            while ($true) {
+                $snapshot = @(Get-SokratProcessSnapshot)
+                foreach ($entry in $started) {
+                    $processInfo = @($snapshot | Where-Object { $_.ProcessId -eq $entry.Process.Id } | Select-Object -First 1)
+                    if (
+                        $processInfo.Count -eq 0 -or
+                        -not (Test-SokratProcessIdentity -Process $processInfo[0] -ProjectRoot $projectRoot -Executable $entry.Executable -ExpectedCommand $entry.ExpectedCommand -Service $entry.Service)
+                    ) {
+                        throw "The SOKRAT $($entry.Service) process stopped or changed; inspect its private log."
+                    }
+                }
+                Start-Sleep -Seconds 1
+            }
+        }
+        finally {
+            Stop-StartedProcesses
         }
     }
+}
+catch {
+    Stop-StartedProcesses
     throw
 }

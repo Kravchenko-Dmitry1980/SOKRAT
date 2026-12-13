@@ -6,7 +6,7 @@
 
 ## Локальный запуск
 
-Откройте PowerShell в папке, куда клонировали проект. Подготовьте инструменты по [инструкции для разработчика](docs/DEVELOPER_ONBOARDING.md#первый-запуск-на-windows). Затем выполните:
+На Windows или macOS подготовьте инструменты и запустите проект по [инструкции для разработчика](docs/DEVELOPER_ONBOARDING.md). На Mac локальный запуск требует PowerShell 7 и оставляет окно терминала открытым, пока работают web и API:
 
 ```powershell
 pwsh -NoProfile -File scripts/Start-Dev.ps1 -Setup

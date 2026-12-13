@@ -6,10 +6,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-$composeFile = Join-Path $projectRoot 'infra\compose.yaml'
+$commonPath = Join-Path $PSScriptRoot 'Local.Common.ps1'
+. $commonPath
+$composeFile = Join-SokratPath -Base $projectRoot -Segments @('infra', 'compose.yaml')
 $envFile = Join-Path $projectRoot '.env'
 $venvPath = Join-Path $projectRoot '.venv'
-$pythonPath = $null
+$pythonPath = Get-SokratPythonPath -ProjectRoot $projectRoot
 $startedDatabase = $false
 
 function New-LocalToken {
@@ -59,27 +61,27 @@ try {
         throw "Expected npm 11.17.0 with Node.js v24.19.0; found $npmVersion."
     }
 
-    Push-Location $env:TEMP
+    Push-Location ([System.IO.Path]::GetTempPath())
     try {
-        $pythonPath = (uv python find 3.12.13 --no-project --managed-python --no-python-downloads).Trim()
+        $managedPythonPath = (uv python find 3.12.13 --no-project --managed-python --no-python-downloads).Trim()
         Assert-CommandSucceeded 'Cached Python 3.12.13 is unavailable; bootstrap will not download Python.'
     }
     finally {
         Pop-Location
     }
-    if (-not (Test-Path -LiteralPath $pythonPath)) {
+    if (-not (Test-Path -LiteralPath $managedPythonPath)) {
         throw 'uv returned a missing Python interpreter path.'
     }
-    $pythonVersion = (& $pythonPath --version).Trim()
+    $pythonVersion = (& $managedPythonPath --version).Trim()
     if ($pythonVersion -ne 'Python 3.12.13') {
         throw "Expected Python 3.12.13; found $pythonVersion."
     }
 
     $env:UV_PROJECT_ENVIRONMENT = $venvPath
-    uv sync --project (Join-Path $projectRoot 'services\api') --python $pythonPath --locked --no-python-downloads
+    uv sync --project (Join-SokratPath -Base $projectRoot -Segments @('services', 'api')) --python $managedPythonPath --locked --no-python-downloads
     Assert-CommandSucceeded 'Python dependency sync failed.'
 
-    if (Test-Path -LiteralPath (Join-Path $projectRoot 'node_modules\.package-lock.json')) {
+    if (Test-Path -LiteralPath (Join-SokratPath -Base $projectRoot -Segments @('node_modules', '.package-lock.json'))) {
         npm ls --depth=0
         Assert-CommandSucceeded 'Existing local Node modules do not match declared direct dependencies; preserve them and repair deliberately.'
     }
@@ -117,6 +119,10 @@ try {
         finally {
             $stream.Dispose()
         }
+        if ($IsMacOS) {
+            & /bin/chmod 600 $envPath
+            Assert-CommandSucceeded 'Could not restrict permissions on the project-local .env file.'
+        }
         $dbPassword = $null
         $sessionSecret = $null
         $tokenPepper = $null
@@ -146,10 +152,7 @@ try {
         $containerStatus = (docker inspect --format '{{.State.Status}}' $containerId).Trim()
         Assert-CommandSucceeded 'Could not inspect the existing SOKRAT database state.'
         if ($containerStatus -ne 'running') {
-            $existingPort = @(Get-NetTCPConnection -State Listen -LocalPort 55432 -ErrorAction SilentlyContinue)
-            if ($existingPort.Count -gt 0) {
-                throw 'Local port 55432 is occupied; stopped SOKRAT database was left untouched.'
-            }
+            Assert-SokratPortFree 55432
             docker compose --project-name sokrat-local --file $composeFile --env-file $envFile start db
             Assert-CommandSucceeded 'Could not start the existing SOKRAT database container.'
             $startedDatabase = $true
@@ -162,10 +165,7 @@ try {
         if ($projectVolumes.Count -gt 0) {
             throw 'A sokrat-local Docker volume exists without its matching container; preserving it and stopping before reuse.'
         }
-        $existingPort = @(Get-NetTCPConnection -State Listen -LocalPort 55432 -ErrorAction SilentlyContinue)
-        if ($existingPort.Count -gt 0) {
-            throw 'Local port 55432 is already in use; no process was stopped or changed.'
-        }
+        Assert-SokratPortFree 55432
         docker compose --project-name sokrat-local --file $composeFile --env-file $envFile up --detach db
         Assert-CommandSucceeded 'Project-local PostgreSQL failed to start.'
         $startedDatabase = $true
@@ -190,13 +190,13 @@ try {
         throw 'Project-local PostgreSQL did not become healthy within 60 seconds.'
     }
 
-    Push-Location (Join-Path $projectRoot 'services\api')
+    Push-Location (Join-SokratPath -Base $projectRoot -Segments @('services', 'api'))
     try {
-        & (Join-Path $venvPath 'Scripts\python.exe') -m alembic upgrade head
+        & $pythonPath -m alembic upgrade head
         if ($LASTEXITCODE -ne 0) {
             throw 'Alembic upgrade failed.'
         }
-        & (Join-Path $venvPath 'Scripts\python.exe') -m pytest tests -q
+        & $pythonPath -m pytest tests -q
         if ($LASTEXITCODE -ne 0) {
             throw 'API test suite failed.'
         }

@@ -33,6 +33,24 @@ pwsh -NoProfile -File scripts/Start-Dev.ps1 -Setup
 
 Если администратор уже есть в вашей локальной базе, используйте прежние данные входа. Сценарий работает в отдельной копии на компьютере или виртуальной машине каждого разработчика. Для полного набора проверок используйте `pwsh -NoProfile -File scripts/Verify-All.ps1 -Mode Synthetic`. Подробности о среде есть в [DEPLOYMENT_AND_HANDOFF.md](DEPLOYMENT_AND_HANDOFF.md).
 
+## Первый запуск на macOS
+
+Нужны Git, Docker Desktop, PowerShell 7 (`pwsh`), Node.js `24.19.0` с npm `11.17.0` и `uv`. Официальные инструкции: [Docker Desktop для Mac](https://docs.docker.com/desktop/setup/install/mac-install/), [PowerShell 7 для macOS](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-macos), [установка uv](https://docs.astral.sh/uv/getting-started/installation/). Версия Node записана в `.nvmrc`; при установленном `nvm` в корне клона выполните `nvm install`, затем `nvm use`. В Terminal перейдите в папку для проекта и выполните:
+
+```sh
+git clone --branch codex/sokrat-m0-m1 https://github.com/Kravchenko-Dmitry1980/SOKRAT.git
+cd SOKRAT
+uv python install 3.12.13
+docker pull postgres@sha256:23af655ba1ddf74eaa002e3deaf5fce022ab8791672336a7c1fb0ef2d57efb7f
+pwsh -NoProfile -File scripts/Start-Dev.ps1 -Setup
+```
+
+1. На первой настройке введите пароль разработки от владельца дважды, когда терминал его попросит. Символы при вводе не отображаются. Логин — `admin`; приглашение не нужно.
+2. Откройте `http://127.0.0.1:3100/login` на том же Mac. Администратор и база создаются отдельно на компьютере стажёра; данные владельца не копируются.
+3. Оставьте это окно Terminal открытым, пока пользуетесь сайтом. `Ctrl+C` останавливает web и API; база PostgreSQL и её локальные данные сохраняются. Чтобы остановить и контейнер БД, из второго окна Terminal выполните `pwsh -NoProfile -File scripts/Stop-Local.ps1`.
+
+При повторном запуске используйте `pwsh -NoProfile -File scripts/Start-Dev.ps1`. Если на Mac уже создан администратор, его пароль не меняется автоматически: используйте прежний. PostgreSQL закреплён по multi-architecture digest, включающему `linux/arm64` для Apple Silicon.
+
 ## Учётные записи, пароли и секреты
 
 - Пароль разработки можно согласовать с владельцем лично и использовать только на своих локальных экземплярах. Для пользователей общего размещённого экземпляра администратор выпускает отдельные приглашения.

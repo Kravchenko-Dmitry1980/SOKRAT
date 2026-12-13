@@ -126,7 +126,7 @@ def _create_admin(login: str | None, display_name: str | None, *, if_missing: bo
                     print("Локальный администратор уже существует. Войдите с прежними данными.")
                     return 0
             if not sys.stdin.isatty():
-                print("Введите пароль в интерактивном терминале PowerShell.", file=sys.stderr)
+                print("Введите пароль в интерактивном терминале.", file=sys.stderr)
                 return 2
 
         login = (login if login is not None else input("Логин администратора: ")).strip()

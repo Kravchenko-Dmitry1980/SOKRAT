@@ -20,7 +20,7 @@
 
 ## Global Constraints
 
-- Только этот workspace, Windows/PowerShell/UTF-8; 127.0.0.1, resources `sokrat*`; preserve originals/user changes.
+- Только этот workspace; Windows-first и macOS для локальной разработки через PowerShell 7/UTF-8; Linux не квалифицирован. Использовать `127.0.0.1`, ресурсы `sokrat*`; сохранять оригиналы и изменения владельца. Для новых машин выполнять OS-specific шаги из `docs/DEVELOPER_ONBOARDING.md`.
 - Paid/external content false; 1000 ₽ cap /900 stop /800 warning; Europe/Moscow; max2 paid; unknown hold; не обходить key scope.
 - No automatic push/PR/releases/Pages/images, no clinical real-patient inputs, no face/voice reuse, no external messages, no real payment/SMS.
 - Все команды ниже **будущие на момент начала соответствующей карточки**; создающий задачу script/test указан здесь. Не объявлять missing command passed.
