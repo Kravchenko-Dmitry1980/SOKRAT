@@ -4,7 +4,7 @@
 
 Общие PowerShell-скрипты настройки, запуска и остановки дополнены поддержкой macOS: платформенные пути к Python, проверка свободного loopback-порта, проверка владения процессом и остановка только подтверждённого дерева процессов. Инструкции Mac добавлены в `docs/DEVELOPER_ONBOARDING.md` и `README.md`. При первом запуске локально создаётся `admin`; пароль вводится скрыто и не хранится в коде. Существующая база и её администратор сохраняются.
 
-ФАКТ: закреплённый PostgreSQL digest — OCI index с манифестом `linux/arm64`, проверено `docker buildx imagetools inspect`. PowerShell parser прошёл на шести изменённых `.ps1`, Python AST parse прошёл для `cli.py`, `git diff --check` прошёл. Это статические проверки; тесты и запуск на Mac здесь не выполнялись. `BLOCKED_EXTERNAL`: нужна первая проверка на Mac стажёра. Следующий шаг: из корня клона на Mac выполнить `pwsh -NoProfile -File scripts/Start-Dev.ps1 -Setup`; при ошибке передать владельцу текст ошибки без пароля/ключей.
+Изменения находятся в опубликованном commit `ecf5163` ветки `codex/sokrat-m0-m1`. ФАКТ: закреплённый PostgreSQL digest — OCI index с манифестом `linux/arm64`, проверено `docker buildx imagetools inspect`. PowerShell parser прошёл на шести изменённых `.ps1`, Python AST parse прошёл для `cli.py`, `git diff --check` прошёл. Это статические проверки; тесты и запуск на Mac здесь не выполнялись. `BLOCKED_EXTERNAL`: нужна первая проверка на Mac стажёра. Следующий шаг: из корня клона на Mac выполнить `pwsh -NoProfile -File scripts/Start-Dev.ps1 -Setup`; при ошибке передать владельцу текст ошибки без пароля/ключей.
 
 ## 2026-12-13 — первый запуск для разработчика
 
